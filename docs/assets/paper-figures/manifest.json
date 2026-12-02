@@ -1,5 +1,5 @@
 {
-  "version": "arXiv manuscript, 24 November 2026",
+  "version": "UniGeom manuscript, December 2026",
   "figures": [
     {
       "id": "framework",
@@ -18,7 +18,7 @@
       "file": "problem.svg",
       "caption": "Nearby mapped and native states can produce different futures and action preferences under the same frozen dynamics.",
       "scope": "Conceptual comparison under a shared frozen receiver; the two routes may prefer different actions.",
-      "figureLabel": "Figure 1, bottom panel",
+      "figureLabel": "Conceptual illustration",
       "width": 1230.0,
       "height": 155.0,
       "bytes": 394368
