@@ -24,15 +24,16 @@
       property="og:image"
     />
     <link href="assets/favicon.svg" rel="icon" type="image/svg+xml" />
-    <link href="assets/site.css?v=20261127m" rel="stylesheet" />
-    <script src="assets/site.js?v=20261127m" type="module"></script>
+    <link href="assets/site.css?v=20261202a" rel="stylesheet" />
+    <script src="assets/site.js?v=20261202a" type="module"></script>
     <meta content="dark" name="color-scheme" />
-    <link href="assets/framework.css?v=20261127m" rel="stylesheet" />
-    <link href="assets/integrated.css?v=20261127m" rel="stylesheet" />
-    <link href="assets/interface-motion.css?v=20261127m" rel="stylesheet" />
-    <link href="assets/application.css?v=20261127m" rel="stylesheet" />
-    <link href="assets/navigation.css?v=20261127m" rel="stylesheet" />
-    <link href="assets/mobile.css?v=20261127m" rel="stylesheet" />
+    <link href="assets/framework.css?v=20261202a" rel="stylesheet" />
+    <link href="assets/integrated.css?v=20261202a" rel="stylesheet" />
+    <link href="assets/interface-motion.css?v=20261202a" rel="stylesheet" />
+    <link href="assets/application.css?v=20261202a" rel="stylesheet" />
+    <link href="assets/navigation.css?v=20261202a" rel="stylesheet" />
+    <link href="assets/mobile.css?v=20261202a" rel="stylesheet" />
+    <link href="assets/geometry.css?v=20261202a" rel="stylesheet" />
   </head>
   <body>
     <a class="skip" href="#stage">Skip to presentation</a>
@@ -143,7 +144,7 @@
 
           <div class="hero-actions">
             <button class="button primary" data-go="geometry">
-              Explore the experiments <span aria-hidden="true"></span></button
+              Explore shared geometry <span aria-hidden="true"></span></button
             ><a
               class="button"
               href="assets/UniGeom.pdf"
@@ -427,7 +428,7 @@
                 data-case="0"
                 role="tab"
               >
-                <span>Navigation</span><small>MAE LeWM</small></button
+                <span>Navigation</span><small>MAE into LeWM</small></button
               ><button
                 aria-selected="false"
                 data-case="1"
@@ -435,7 +436,7 @@
                 tabindex="-1"
               >
                 <span>PushT · LeWM source</span
-                ><small>LeWM DINO-WM</small></button
+                ><small>LeWM into DINO-WM</small></button
               ><button
                 aria-selected="false"
                 data-case="2"
@@ -443,7 +444,7 @@
                 tabindex="-1"
               >
                 <span>PushT · MAE source</span
-                ><small>MAE DINO-WM</small></button
+                ><small>MAE into DINO-WM</small></button
               ><button
                 aria-selected="false"
                 data-case="3"
@@ -451,7 +452,7 @@
                 tabindex="-1"
               >
                 <span>Dimmed observations</span
-                ><small>Clean mixed calibration</small></button
+                ><small>Clean vs. mixed calibration</small></button
               ><button
                 aria-selected="false"
                 data-case="4"
@@ -459,7 +460,7 @@
                 tabindex="-1"
               >
                 <span>Reacher · recurrent receiver</span
-                ><small>LeWM Dreamer</small>
+                ><small>LeWM into Dreamer</small>
               </button>
               <button
                 aria-selected="false"
@@ -499,7 +500,6 @@
               playsinline=""
               poster="assets/videos/01_navigation.png"
               preload="metadata"
-              src="assets/videos/01_navigation.mp4"
             ></video>
             <div class="case-description">
               <div>
@@ -514,6 +514,7 @@
               </div>
             </div>
             <p class="footnote" id="case-note"></p>
+            <a class="cohort-link" id="case-cohort" hidden></a>
           </div>
           <figure class="embedded-evidence" hidden="" id="experiments-evidence">
             <button
@@ -653,6 +654,7 @@
             Replay
           </button>
         </div>
+        <span class="tour-clock" aria-hidden="true"></span>
       </div>
     </footer>
     <div

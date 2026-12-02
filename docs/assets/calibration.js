@@ -1,6 +1,5 @@
 const $ = (s) => document.querySelector(s);
 const purple = "#a29cff",
-  teal = "#68c5b4",
   sand = "#d4b590",
   muted = "#b6b4c8";
 const budgets = [4, 16, 64, 747];
@@ -20,14 +19,27 @@ export function initCalibration() {
   const host = document.createElement("div");
   host.id = "calibration-evidence";
   host.hidden = true;
-  host.innerHTML = `<div class="calibration-toolbar"><span>Calibration trajectories</span><div class="budget-options" aria-label="Calibration trajectories">${budgets.map((b) => `<button data-budget="${b}" aria-pressed="${b === budget}">${b}</button>`).join("")}</div><button class="text-link" id="budget-original">Paper figure</button></div>
+  host.innerHTML = `<div class="calibration-toolbar"><span>Calibration trajectories</span><div class="budget-options" role="group" aria-label="Calibration trajectories">${budgets.map((b) => `<button data-budget="${b}" aria-pressed="${b === budget}">${b}</button>`).join("")}</div><button class="text-link" id="budget-original">Paper figure</button></div>
   <div class="calibration-grid"><section><h3>Does the source representation matter?</h3><p>Both source encoders use a residual interface and the same data budget.</p><div class="chart-legend"><span style="--series:${purple}">Learned source</span><span style="--series:${sand}">Random source</span></div><div id="source-budget-chart"></div><div class="budget-readout" id="source-budget-readout" aria-live="polite"></div><p class="calibration-scope">Four-step MSE · lower is better. Intervals: conditional 95% bootstrap over 606 evaluation parents; means over three repeats.</p></section>
-  <section><h3>Does the correspondence matter?</h3><p>Keep the source learned; compare correct and shuffled training pairs.</p><div class="calibration-selectors"><label>Model pair <select id="budget-pair"><option value="0">Pair 1</option><option value="1">Pair 2</option></select></label><label>Interface <select id="budget-method"><option value="residual_mlp">Residual</option><option value="paired_ridge_refit">Ridge</option></select></label></div><div id="pair-budget-chart"></div><div class="budget-readout" id="pair-budget-readout" aria-live="polite"></div><p class="calibration-scope">Four-step MSE normalized by native-state persistence. Whiskers span three repeats, not confidence intervals.</p></section></div>`;
+  <section><h3>Does the correspondence matter?</h3><p>Keep the source learned; compare correct and shuffled training pairs.</p><div class="calibration-selectors"><label>Model pair <select id="budget-pair"><option value="0">Pair 1</option><option value="1">Pair 2</option></select></label><label>Interface <select id="budget-method"><option value="residual_mlp">Residual</option><option value="paired_ridge_refit">Ridge</option></select></label></div><div id="pair-budget-chart"></div><div class="budget-readout" id="pair-budget-readout" aria-live="polite"></div><p class="calibration-scope">The dashed baseline at 1 is native-state persistence. Lower is better. Whiskers span three repeats.</p></section></div>`;
   $("#results-evidence").after(host);
   const gains = document.createElement("div");
   gains.id = "prediction-gains";
   gains.hidden = true;
+  gains.innerHTML = `<div class="prediction-toolbar"><h3>One-step prediction error</h3>
+    <div class="budget-options" role="group" aria-label="Prediction error units">
+      <button data-unit="mse" aria-pressed="true">Raw MSE</button>
+      <button data-unit="ratio_native" aria-pressed="false">× native</button>
+    </div></div><div id="prediction-matrix"></div><p id="prediction-summary"></p>`;
   host.after(gains);
+  let predictionUnit = "mse";
+  gains.querySelectorAll("[data-unit]").forEach((button) => {
+    button.onclick = () => {
+      pause();
+      predictionUnit = button.dataset.unit;
+      renderPrediction();
+    };
+  });
   const pause = () => window.deck?.pause();
   host.querySelectorAll("[data-budget]").forEach(
     (b) =>
@@ -185,20 +197,42 @@ export function initCalibration() {
       );
     $("#pair-budget-readout").innerHTML =
       `<strong>${pr.mean.toFixed(3)}</strong><span>correct-pair error relative to persistence<br><b>${sr.mean.toFixed(3)}</b> with shuffled pairs · Pair ${pair + 1}</span>`;
-    gains.innerHTML =
-      '<p>Residual interfaces reduce one-step error relative to ridge in all four directions.</p><div class="prediction-gain-grid">' +
-      [...new Set(data.prediction.map((r) => r.pair))]
-        .flatMap((p, i) =>
-          ["AB", "BA"].map((dir) => {
-            const rows = data.prediction.filter(
-                (r) => r.pair === p && r.direction === dir,
-              ),
-              v = (k) => rows.find((r) => r.method === k).mse;
-            return `<div><span>Pair ${i + 1} · ${dir === "AB" ? "A → B" : "B → A"}</span><strong>${(100 * (1 - v("residual") / v("ridge"))).toFixed(1)}% <small>lower</small></strong><i style="--gain:${100 * (1 - v("residual") / v("ridge"))}%"></i></div>`;
-          }),
-        )
-        .join("") +
-      "</div>";
+  }
+
+  function renderPrediction() {
+    if (!data) return;
+    const directions = [...new Set(data.prediction.map((row) => row.pair))]
+      .flatMap((pair, index) => ["AB", "BA"].map((dir) => ({
+        pair: index + 1,
+        label: dir === "AB" ? "A → B" : "B → A",
+        rows: data.prediction.filter((row) => row.pair === pair && row.direction === dir),
+      })));
+    const methods = [
+      ["native", "Native"],
+      ["residual", "Residual"],
+      ["ridge", "Ridge"],
+      ["persistence", "State copy"],
+      ["wrong_action", "Shuffled actions"],
+    ];
+    const normalized = predictionUnit === "ratio_native";
+    $("#prediction-matrix").innerHTML = `<table>
+      <caption>${normalized ? "Error divided by the receiver’s native error (1×)." : "Mean squared error in the receiving model’s features."} Lower is better.</caption>
+      <thead><tr><th scope="col">Route</th>${directions.map((d) => `<th scope="col">Pair ${d.pair}<span>${d.label}</span></th>`).join("")}</tr></thead>
+      <tbody>${methods.map(([method, name]) =>
+        `<tr data-method="${method}"><th scope="row">${name}</th>${directions.map((d) => {
+          const row = d.rows.find((r) => r.method === method);
+          return `<td>${normalized ? row.ratio_native.toFixed(2) + "×" : row.mse.toFixed(4)}</td>`;
+        }).join("")}</tr>`
+      ).join("")}</tbody></table>`;
+    gains.querySelectorAll("[data-unit]").forEach((button) => {
+      button.setAttribute("aria-pressed", button.dataset.unit === predictionUnit);
+    });
+    const reductions = directions.map(({ rows }) => {
+      const error = (method) => rows.find((r) => r.method === method).mse;
+      return 100 * (1 - error("residual") / error("ridge"));
+    });
+    $("#prediction-summary").innerHTML =
+      `The residual interface reduces one-step error by <strong>${Math.min(...reductions).toFixed(1)}–${Math.max(...reductions).toFixed(1)}%</strong> relative to ridge across the four connections.`;
   }
   fetch("assets/data/calibration.json")
     .then((r) => {
@@ -208,9 +242,11 @@ export function initCalibration() {
     .then((d) => {
       data = d;
       render();
+      renderPrediction();
       host.dataset.ready = "true";
     })
     .catch(() => {
+      gains.textContent = "Prediction data could not be loaded.";
       host.textContent =
         "Calibration data could not be loaded. Reload the page to try again.";
     });

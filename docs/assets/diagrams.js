@@ -318,6 +318,7 @@ export function initInterface() {
       weights.forEach((w, i) => (weights[i] = w / sum));
       return {
         weights,
+        strongest: weights.map((w, i) => ({ w, i })).sort((a, b) => b.w - a.w).slice(0, 8),
         value: weights.reduce(
           (a, w, i) => a + w * sourceValue(i % 16, Math.floor(i / 16)),
           0,
@@ -336,6 +337,25 @@ export function initInterface() {
     "aria-label",
     "Interface teaching computation. Click a target token or use arrow keys to select one.",
   );
+  const viewport = svg.closest(".diagram-scroll");
+  viewport.removeAttribute("tabindex");
+  viewport.removeAttribute("aria-label");
+  const tokenPicker = document.createElement("div");
+  tokenPicker.className = "interface-token-picker";
+  const options = Array.from({ length: 14 }, (_, n) => `<option>${n}</option>`).join("");
+  tokenPicker.innerHTML = `<span>Target token</span><label>Column <select aria-label="Target column">${options}</select></label>
+    <label>Row <select aria-label="Target row">${options}</select></label>`;
+  viewport.before(tokenPicker);
+  const [column, row] = tokenPicker.querySelectorAll("select");
+  const announcement = document.createElement("span");
+  announcement.className = "sr-only";
+  announcement.setAttribute("role", "status");
+  viewport.after(announcement);
+  function syncCoordinates() {
+    column.value = String(selected % 14);
+    row.value = String(Math.floor(selected / 14));
+  }
+  syncCoordinates();
   const sourceTitle = label("node-title"),
     sourceSub = label("node-small"),
     targetTitle = label("node-title"),
@@ -512,7 +532,7 @@ export function initInterface() {
       phaseLabel.textContent = `0${stage + 1} / ${phases[stage][phase]}`;
     }
     const attention = trace.heads[head],
-      maxWeight = Math.max(...attention.weights),
+      maxWeight = attention.strongest[0].w,
       gather = range(p, 0.28, 0.78),
       residual = range(p, 0.45, 0.85),
       restore = range(p, 0.38, 0.88);
@@ -584,10 +604,7 @@ export function initInterface() {
     selection.setAttribute("y", py - g.bc / 2 - 1);
     selection.setAttribute("width", g.bc + 2);
     selection.setAttribute("height", g.bc + 2);
-    const largest = attention.weights
-        .map((w, i) => ({ i, w }))
-        .sort((a, b) => b.w - a.w)
-        .slice(0, 8),
+    const largest = attention.strongest,
       contributions =
         stage === 0 ? trace.neighbors : stage === 1 ? largest : [];
     routes.forEach((r, j) => {
@@ -866,25 +883,28 @@ export function initInterface() {
     render();
     resume();
   };
+  function selectToken(next) {
+    selected = next;
+    syncCoordinates();
+    progress = 0;
+    render();
+    resume();
+    announcement.textContent = `Target column ${column.value}, row ${row.value}. ${readout.textContent}.`;
+  }
+  tokenPicker.addEventListener("change", () => selectToken(+row.value * 14 + +column.value));
   svg.addEventListener("click", (e) => {
     const token = e.target.closest("[data-token]");
-    if (!token) return;
-    selected = +token.dataset.token;
-    progress = 0;
-    render();
-    resume();
+    if (token) selectToken(+token.dataset.token);
   });
   svg.addEventListener("keydown", (e) => {
-    const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -14, ArrowDown: 14 }[
-      e.key
-    ];
-    if (!delta) return;
+    const moves = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (!moves[e.key]) return;
     e.preventDefault();
     e.stopPropagation();
-    selected = (selected + delta + 196) % 196;
-    progress = 0;
-    render();
-    resume();
+    const [dx, dy] = moves[e.key];
+    const x = clamp(selected % 14 + dx, 0, 13);
+    const y = clamp(Math.floor(selected / 14) + dy, 0, 13);
+    if (y * 14 + x !== selected) selectToken(y * 14 + x);
   });
   mobile.addEventListener("change", layout);
   reduced.addEventListener("change", () => {

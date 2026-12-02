@@ -254,7 +254,7 @@ function draw(prefix) {
       label(424, 352, "H₁", "math") +
         label(414, 410, "H₂", "math") +
         `<circle cx="443" cy="376" r="10" class="fw-junction"/>` +
-        label(443, 381, "Σ", "math"),
+        label(443, 381, "‖", "math"),
     ),
     flow("M454 376 H480", "2"),
     group(
@@ -303,7 +303,71 @@ function draw(prefix) {
       label(836, 392, "ℒ", "math"),
     ].join(""),
   );
-  return defs + route + detail + calibration;
+  // On a phone each operation gets its own layout at a readable scale.
+  function block(x, y, width, name, sub, color) {
+    return node(x, y, width, 53, color, 6) +
+      label(x + width / 2, y + 23, name, "module") +
+      label(x + width / 2, y + 42, sub, "label");
+  }
+  const compact = [
+    [
+      observation(154, 24, 0.82, true),
+      label(180, 17, "Same observation", "route"),
+      flow("M180 51 V64 H91 V83", "0", "blue"),
+      flow("M180 64 H269 V83", "0", "teal"),
+      block(20, 86, 143, "Source encoder", "Frozen · Eₐ", "blue"),
+      block(197, 86, 143, "Receiver encoder", "Frozen · Eᵦ", "teal"),
+      flow("M91 141 V165", "0"),
+      block(20, 168, 143, "Interface T", "Learned mapping", "purple"),
+      flow("M269 141 V191", "0", "teal"),
+      label(269, 210, "Target features", "route"),
+      flow("M92 223 V247 H168", "0"),
+      flow("M268 218 V247 H192", "0", "teal"),
+      label(180, 253, "ℒ", "symbol"),
+      label(180, 279, "Minimize paired-state error", "route"),
+    ],
+    [
+      label(180, 39, "Standardized source features", "module"),
+      grid(55, 75, 63, 57, 16, "blue", 2),
+      flow("M143 106 H212", "1", "blue"),
+      grid(222, 75, 63, 57, 14, "purple", 2),
+      label(96, 162, "16 × 16", "symbol"),
+      label(261, 162, "14 × 14", "symbol"),
+      label(96, 184, "256 tokens", "route"),
+      label(261, 184, "196 positions", "route"),
+      label(180, 222, "Bilinear interpolation", "module"),
+      label(180, 249, "192 channels at each position", "route"),
+    ],
+    [
+      block(16, 28, 150, "Bilinear base", "Q₀ · 196 × 192", "blue"),
+      block(194, 28, 150, "Source tokens", "X · 256 × 192", "blue"),
+      flow("M92 83 V100 H159 V117", "2", "blue"),
+      flow("M269 83 V100 H225 V117", "2", "blue"),
+      block(111, 120, 169, "Cross-attention", "2 heads × 32", "purple"),
+      flow("M195 175 V207", "2"),
+      label(248, 195, "Projected ΔQ", "label"),
+      flow("M66 83 V219 H182", "2", "blue"),
+      plus(195, 219),
+      flow("M195 230 V241", "2"),
+      label(195, 259, "Refined grid  Y = Q₀ + ΔQ", "module"),
+      label(195, 282, "Channel MLP → 384 receiver channels", "label"),
+    ],
+    [
+      block(16, 17, 145, "History", "Mapped by T", "purple"),
+      block(199, 17, 145, "Goal", "Mapped by T", "purple"),
+      flow("M88 72 V109", "3", "teal"),
+      label(179, 93, "Actions", "route"),
+      flow("M176 98 V108", "3", "teal"),
+      block(12, 112, 187, "Frozen dynamics", "Receiving world model", "teal"),
+      flow("M105 166 V212 H148", "3", "teal"),
+      label(65, 189, "Prediction", "route"),
+      flow("M272 72 V212 H212", "3", "teal"),
+      rect(146, 192, 69, 40, 7, "cost"),
+      label(180, 217, "Cost", "module"),
+      label(180, 269, "Score each candidate action sequence", "route"),
+    ],
+  ].map((parts, i) => `<g class="fw-compact-step" data-view="${i}">${parts.join("")}</g>`).join("");
+  return defs + `<g class="fw-overview">${route + detail + calibration}</g>` + compact;
 }
 
 export function initFramework(container, { onStep } = {}) {
@@ -326,25 +390,14 @@ export function initFramework(container, { onStep } = {}) {
   }
   const groups = Array.from(svg.querySelectorAll("[data-fw-stages]"));
   let current = -1;
+  const overviewDescription = svg.querySelector("desc").textContent;
+  const narrow = matchMedia("(max-width: 800px), (max-width: 1000px) and (max-height: 500px) and (pointer: coarse)");
   function alignStage() {
-    if (svgContainer || !container.clientWidth) return;
-    const overflow = container.scrollWidth > container.clientWidth;
-    if (overflow) {
-      const centers = [0.81, 0.21, 0.43, 0.78];
-      container.scrollLeft =
-        svg.clientWidth * centers[current] - container.clientWidth / 2;
-      const heights = [0.81, 0.46, 0.77, 0.12];
-      container.scrollTop =
-        svg.clientHeight * heights[current] - container.clientHeight / 2;
-      container.tabIndex = 0;
-      container.setAttribute("role", "region");
-      container.setAttribute(
-        "aria-label",
-        "Framework diagram, scroll to explore",
-      );
-    } else {
-      container.removeAttribute("tabindex");
-    }
+    const compact = !svgContainer && narrow.matches;
+    svg.classList.toggle("fw-compact", compact);
+    svg.setAttribute("viewBox", compact ? "0 0 360 292" : "0 0 900 483");
+    const description = svg.querySelector("desc");
+    description.textContent = compact ? frameworkSteps[current].description : overviewDescription;
   }
   function setStep(index) {
     if (
@@ -382,9 +435,6 @@ export function initFramework(container, { onStep } = {}) {
     resume();
   }
   setStep(0);
-  // The slide can initially be hidden; align the mobile viewport when it becomes visible.
-  if (!svgContainer && typeof ResizeObserver !== "undefined") {
-    new ResizeObserver(alignStage).observe(container);
-  }
+  narrow.addEventListener("change", alignStage);
   return { setStep, replay, stop, resume };
 }

@@ -1,4 +1,4 @@
-import { initCalibration } from "./calibration.js?v=20261126j";
+import { initCalibration } from "./calibration.js?v=20261202a";
 const $ = (s) => document.querySelector(s);
 const descriptions = [
   {
@@ -38,9 +38,9 @@ export function initPaperViews() {
     $("#geometry-cohort").hidden = step !== 2;
     $("#slide-geometry .chapter-copy>.footnote").hidden = step !== 0;
     $("#geometry-hint").textContent = [
-      "Drag either space to rotate both. Select a point to follow the same observation.",
+      "Select a point to follow one observation. Drag either space to rotate both.",
       "Purple points are shared neighbors. Select a point or thumbnail to inspect another neighborhood.",
-      "Additional neighborhoods appear in the same two spaces. Drag to inspect; change the model pair to compare.",
+      "Select a bar to inspect an observation with that many shared neighbors. Switch model pairs to compare the same observation.",
     ][step];
     $("#geometry-legend").innerHTML =
       step === 0
@@ -96,7 +96,17 @@ export function initPaperViews() {
     container.querySelector("h3").textContent = f.title;
     container.querySelector(".evidence-caption").textContent = f.caption;
     container.querySelector(".evidence-scope").textContent = f.scope;
-    container.querySelector("button").onclick = () => openFigure(id);
+    const trigger = container.querySelector("button");
+    if (container.id === "results-evidence" && id === "prediction-controls") {
+      let link = trigger.querySelector("span");
+      if (!link) {
+        link = document.createElement("span");
+        trigger.append(link);
+      }
+      link.textContent = `Open paper ${f.figureLabel.toLowerCase()}`;
+      trigger.setAttribute("aria-label", link.textContent);
+    }
+    trigger.onclick = () => openFigure(id);
     container.classList.remove("evidence-enter");
     requestAnimationFrame(() => container.classList.add("evidence-enter"));
   }
@@ -120,7 +130,7 @@ export function initPaperViews() {
       b.classList.toggle("selected", b.dataset.resultView === id);
       b.setAttribute("aria-pressed", b.dataset.resultView === id);
     });
-    if (id !== "cohorts") fill($("#results-evidence"), id);
+    if (id === "prediction-controls") fill($("#results-evidence"), id);
   }
   function showExperimentVideo() {
     experimentFigure = null;
@@ -187,7 +197,7 @@ export function initPaperViews() {
     })
     .then((data) => {
       figures = data.figures;
-      if (resultView !== "cohorts") fill($("#results-evidence"), resultView);
+      if (resultView === "prediction-controls") fill($("#results-evidence"), resultView);
       if (experimentFigure) fill($("#experiments-evidence"), experimentFigure);
       return figures;
     })

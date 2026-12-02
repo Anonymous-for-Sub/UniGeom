@@ -1,7 +1,7 @@
-import { initApplication } from "./application.js?v=20261127m";
-import { initFramework, frameworkSteps } from "./framework.js?v=20261127m";
-import { GeometryView } from "./geometry.js?v=20261127m";
-import { initInterface } from "./diagrams.js?v=20261127m";
+import { initApplication } from "./application.js?v=20261202a";
+import { initFramework, frameworkSteps } from "./framework.js?v=20261202a";
+import { GeometryView } from "./geometry.js?v=20261202a";
+import { initInterface } from "./diagrams.js?v=20261202a";
 const $ = (s) => document.querySelector(s);
 
 function tabKeys(container, selector) {
@@ -150,13 +150,22 @@ function renderResults() {
   $("#chart-title").textContent = title;
   $("#chart-cohort").textContent = s.cohort;
   $("#results-context").textContent = s.description;
-  $("#result-insight").textContent = s.insight;
   $("#results-note").textContent = s.note;
   root.replaceChildren();
   const rows = Object.entries(s.names).map(([key, name]) => ({
     ...results.find((r) => r.study === study && r.method === key),
     label: name,
   }));
+  const route = rows.find((row) => row.method === s.emphasis);
+  const percent = route[metric].toFixed(2);
+  const description = {
+    terminal_pct: s.insight,
+    native_terminal_retained_pct:
+      `Among tasks completed by the native receiver, ${route.label.toLowerCase()} retained ${percent}% of terminal successes, averaged over interface seeds.`,
+    holding_pct:
+      `With ${route.label.toLowerCase()}, ${percent}% of runs met the success criterion throughout the final ten steps.`,
+  };
+  $("#result-insight").textContent = description[metric];
   root.setAttribute(
     "aria-label",
     rows.map((r) => `${r.label} ${r[metric].toFixed(2)} percent`).join("; "),
@@ -200,6 +209,7 @@ $("#results-metric").onchange = renderResults;
 const cases = [
   {
     file: "01_navigation",
+    cohort: ["#results", "View all 64 TwoRooms tasks"],
     title: "Navigation with a frozen LeWM receiver",
     description:
       "A spatial interface replaces ridge while the LeWM receiver and controller stay frozen.",
@@ -209,7 +219,8 @@ const cases = [
   },
   {
     file: "02_spatial_interface",
-    title: "Make spatial features usable.",
+    cohort: ["#results/pusht-control", "View all 96 LeWM-source tasks"],
+    title: "Fixed resampling and residual attention",
     description:
       "Residual attention refines the fixed resampling interface from LeWM to DINO-WM.",
     metric: "41.9 <span>→</span> 79.3 <small>%</small>",
@@ -218,7 +229,8 @@ const cases = [
   },
   {
     file: "03_mae_spatial_interface",
-    title: "Adapt the interface to the source.",
+    cohort: ["#results/second-source", "View all 96 MAE-source tasks"],
+    title: "Fixed resampling and convolution",
     description:
       "A convolution residual improves this MAE-to-DINO-WM execution over fixed resampling.",
     metric: "57.1 <span>→</span> 84.9 <small>%</small>",
@@ -227,7 +239,8 @@ const cases = [
   },
   {
     file: "04_brightness_recalibration",
-    title: "Recover control in a changed view.",
+    cohort: ["#results/view-recalibration", "View all 64 recalibration tasks"],
+    title: "Clean and mixed-view calibration",
     description:
       "Matched-budget mixed-view calibration reconnects dimmed perception to the existing receiver.",
     metric: "13.8 <span>→</span> 90.5 <small>%</small>",
@@ -251,6 +264,7 @@ function showCase(i) {
   const c = cases[i],
     v = $("#case-video");
   v.pause();
+  v.preload = "auto";
   v.src = `assets/videos/${c.file}.mp4`;
   v.poster = `assets/videos/${c.file}.png`;
   v.setAttribute("aria-label", c.title);
@@ -260,6 +274,13 @@ function showCase(i) {
   $("#case-metric").innerHTML = c.metric;
   $("#case-metric-label").textContent = c.label;
   $("#case-note").textContent = c.note;
+  const link = $("#case-cohort");
+  link.hidden = !c.cohort;
+  if (c.cohort) {
+    [link.href, link.textContent] = c.cohort;
+  } else {
+    link.removeAttribute("href");
+  }
   document.querySelectorAll("[data-case]").forEach((b, j) => {
     b.classList.toggle("active", i === j);
     b.setAttribute("aria-selected", i === j);
@@ -269,7 +290,7 @@ function showCase(i) {
 document
   .querySelectorAll("[data-case]")
   .forEach((b) => (b.onclick = () => showCase(+b.dataset.case)));
-showCase(0);
+
 new IntersectionObserver(
   ([e]) => {
     if (!e.isIntersecting) $("#case-video").pause();
@@ -279,8 +300,8 @@ new IntersectionObserver(
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) $("#case-video").pause();
 });
-import { initDeck } from "./deck.js?v=20261127m";
-import { initPaperViews } from "./paper-views.js?v=20261127m";
+import { initDeck } from "./deck.js?v=20261202a";
+import { initPaperViews } from "./paper-views.js?v=20261202a";
 const paperViews = initPaperViews();
 window.paperViews = paperViews;
 const application = initApplication();

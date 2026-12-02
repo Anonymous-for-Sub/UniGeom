@@ -40,7 +40,8 @@
   .hero-visual { height: clamp(310px, 86vw, 380px); min-height: 0; margin-bottom: 16px; }
   .hero-evidence { font-size: 12px; line-height: 1.6; }
   .hero .attribution .affiliations, .hero .correspondence { font-size: 12px; }
-  .hero-actions { gap: 10px; }
+  .hero-actions { gap: 10px; order: 4; margin-top: 16px; }
+  .hero .attribution { order: 5; }
   .hero-actions .button { min-height: 44px; }
   select, .field select { font-size: 16px; min-height: 44px; max-width: 100%; }
   .stage-steps button, #next-query, .pair-summary { min-height: 44px; }

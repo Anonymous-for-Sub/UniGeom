@@ -60,6 +60,15 @@ const stops = {
     [38000, "Calibration budget"],
   ],
 };
+const slug = (label) => label.toLowerCase().replaceAll(" ", "-");
+function locationStop() {
+  const [chapter, step] = location.hash.slice(1).split("/");
+  const index = pages.findIndex((entry) => entry.id === chapter);
+  if (index < 0) return null;
+  const match = stops[chapter].find(([, label]) => slug(label) === step);
+  return { index, local: match?.[0] || 0 };
+}
+
 export function initDeck(api) {
   let page = 0,
     elapsed = 0,
@@ -71,7 +80,36 @@ export function initDeck(api) {
     mediaGeneration = 0;
   const v = $("#case-video");
   const slide = () => $(`#slide-${pages[page].id}`);
+  function writeLocation(mode) {
+    const chapter = pages[page].id;
+    const index = currentStop();
+    const hash = "#" + chapter + (index ? "/" + slug(stops[chapter][index][1]) : "");
+    if (location.hash !== hash) history[mode + "State"](null, "", hash);
+  }
+  const clock = $(".tour-clock");
+  const seek = $("#tour-seek");
+  const formatTime = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  const durationText = formatTime(total / 1000);
+  let lastSecond = -1;
+  let lastRatio = -1;
+  let controlKey = "";
   function updateControls() {
+    const ratio = Math.min(1000, Math.round(((offsets[page] + elapsed) / total) * 1000));
+    const second = Math.floor((offsets[page] + elapsed) / 1000);
+    if (second !== lastSecond) {
+      lastSecond = second;
+      clock.textContent = `${formatTime(second)} / ${durationText}`;
+    }
+    if (lastRatio !== ratio || +seek.value !== ratio) {
+      lastRatio = ratio;
+      seek.value = ratio;
+      seek.style.setProperty("--progress", `${ratio / 10}%`);
+    }
+    const key = [page, currentStop(), playing, elapsed >= pages[page].duration].join(".");
+    if (controlKey === key) return;
+    controlKey = key;
+    const current = stops[pages[page].id][currentStop()][1];
+    seek.setAttribute("aria-valuetext", `${pages[page].label} · ${current}`);
     $("#mobile-chapter").value = pages[page].id;
     $("#autoplay").setAttribute("aria-pressed", String(playing));
     $("#autoplay span").textContent = playing
@@ -96,13 +134,7 @@ export function initDeck(api) {
       button.setAttribute("aria-label", label);
       button.title = label;
     }
-    const ratio = Math.min(1000, ((offsets[page] + elapsed) / total) * 1000);
-    $("#tour-seek").value = ratio;
-    $("#tour-seek").style.setProperty("--progress", `${ratio / 10}%`);
-    $("#tour-seek").setAttribute(
-      "aria-valuetext",
-      `${pages[page].label}, ${Math.round((elapsed / pages[page].duration) * 100)} percent`,
-    );
+
   }
   function currentStop() {
     const list = stops[pages[page].id];
@@ -138,6 +170,7 @@ export function initDeck(api) {
       elapsed = local;
       cue = "";
       sync(true, true);
+      writeLocation("push");
       updateControls();
       $("#page-announcement").textContent =
         `${pages[page].label}. ${stops[pages[page].id][target.stop][1]}.`;
@@ -174,14 +207,15 @@ export function initDeck(api) {
     }
     const generation = mediaGeneration;
     const apply = () => {
-      if (generation !== mediaGeneration || pages[page].id !== "experiments")
+      if (generation !== mediaGeneration || pages[page].id !== "experiments" ||
+          api.getActiveCase() !== index || api.paperViews.experimentFigure !== null)
         return;
       if (force || changed || Math.abs(v.currentTime - t) > 0.6)
         v.currentTime = Math.min(t, v.duration || t);
       if (playing && t < segment.duration - 0.05) {
         v.muted = true;
-        v.play().catch(() => {
-          if (generation === mediaGeneration) pause();
+        if (v.paused) v.play().catch((error) => {
+          if (error.name !== "AbortError" && generation === mediaGeneration) pause();
         });
       } else v.pause();
     };
@@ -285,12 +319,7 @@ export function initDeck(api) {
       b.tabIndex = active ? 0 : -1;
       if (active && b.getClientRects().length) b.scrollIntoView({ block: "nearest", inline: "nearest" });
     });
-    if (historyMode !== "none")
-      history[historyMode === "push" ? "pushState" : "replaceState"](
-        null,
-        "",
-        `#${pages[page].id}`,
-      );
+    if (historyMode !== "none") writeLocation(historyMode);
     document.dispatchEvent(
       new CustomEvent("chapterchange", { detail: pages[page].id }),
     );
@@ -316,7 +345,9 @@ export function initDeck(api) {
     // Pause the presentation clock while a requested recorded clip buffers.
     const buffering =
       pages[page].id === "experiments" && elapsed < 57000 && v.readyState < 2;
+    const previousStop = currentStop();
     if (!buffering) elapsed += dt;
+    if (previousStop !== currentStop()) writeLocation("replace");
     if (elapsed >= pages[page].duration) {
       if (page === pages.length - 1) {
         elapsed = pages[page].duration;
@@ -438,6 +469,7 @@ export function initDeck(api) {
     if (b.dataset.stage !== undefined) elapsed = +b.dataset.stage * 6000;
     if (b.dataset.case !== undefined) elapsed = cases[+b.dataset.case].start;
     cue = "";
+    writeLocation("push");
     updateControls();
   });
   $("#stage").addEventListener("change", (e) => {
@@ -450,6 +482,7 @@ export function initDeck(api) {
           e.target.value,
         ) * 7000;
     cue = "";
+    writeLocation("push");
     updateControls();
   });
   $("#mobile-chapter").addEventListener("change", (event) => {
@@ -556,11 +589,12 @@ export function initDeck(api) {
     { passive: true },
   );
   window.addEventListener("hashchange", () => {
-    const index = pages.findIndex((p) => p.id === location.hash.slice(1));
-    if (index >= 0) {
-      pause();
-      change(index, 0, "none");
-    }
+    const target = locationStop();
+    if (!target) return;
+    pause();
+    change(target.index, target.local, "none");
+    resumeScene();
+    $("#stage").focus({ preventScroll: true });
   });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) pause();
@@ -589,6 +623,6 @@ export function initDeck(api) {
     stepBy,
     stops,
   };
-  const initial = pages.findIndex((p) => p.id === location.hash.slice(1));
-  change(initial >= 0 ? initial : 0, 0, "replace");
+  const initial = locationStop();
+  change(initial?.index ?? 0, initial?.local ?? 0, "replace");
 }

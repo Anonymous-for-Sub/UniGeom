@@ -329,6 +329,7 @@ export function buildScene(meshes, rig) {
     view = new Matrix4();
   const eye = new Vector3(),
     target = new Vector3(),
+    couplingScreen = new Vector3(),
     up = new Vector3(0, 0, 1);
   function frame(t, aspect, orbit) {
     pose(t);
@@ -336,11 +337,16 @@ export function buildScene(meshes, rig) {
     const close = ramp(t, 25, 32);
     const wide = Math.max(1 - ramp(t, 1.2, 4.2), ramp(t, 36, 39));
     const height = mix(1.9, 1.44, close);
-    const width = mix(Math.max(height * aspect, 1.47), 8.4, wide);
+    // In portrait, establish the room around the robot. Wide screens can
+    // establish both rooms at once without losing the robot in empty space.
+    const bothRooms = ease((aspect - 1.1) / 0.65);
+    const overviewWidth = mix(3.5, 8.4, bothRooms);
+    const overviewX = mix(x * 0.76 - 0.08, -0.35, bothRooms);
+    const width = mix(Math.max(height * aspect, 1.47), overviewWidth, wide);
     const halfHeight = width / aspect / 2;
     const angle = mix(0.25, -0.24, close) + orbit;
     target.set(
-      mix(x + mix(0.12, 0.24, close), -0.35, wide),
+      mix(x + mix(0.12, 0.24, close), overviewX, wide),
       mix(-0.31, 0.12, wide),
       mix(mix(0.58, 0.49, close), 0.65, wide),
     );
@@ -359,7 +365,10 @@ export function buildScene(meshes, rig) {
       20,
     );
     view.multiplyMatrices(projection, local.copy(cameraWorld).invert());
-    return { view, objects };
+    couplingScreen.setFromMatrixPosition(part.transform).applyMatrix4(view);
+    const couplingLabel = t < placement.contactTime ? "Carried coupling"
+      : t < placement.openTime ? "Releasing coupling" : "Coupling on fixture";
+    return { view, objects, couplingScreen, couplingLabel, tracking: 1 - wide };
   }
   // Read-only snapshots allow CPU geometry checks without coupling the camera.
   function inspect(t) {

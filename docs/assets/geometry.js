@@ -49,7 +49,6 @@ export class GeometryView {
     this.heroVisible = true;
     this.explorerVisible = false;
     this.explorationStep = 0;
-    this.explorerTime = 0;
     this.transitionTime = 0;
     this.animateSelection = false;
     this.stageFrom = [0, 0];
@@ -63,11 +62,9 @@ export class GeometryView {
     this.frame = null;
     this.phase = 0;
     const heroPair = data.pairs[0];
-    this.heroQuery = heroPair.example;
-    this.heroShared = heroPair.neighborsA[this.heroQuery].filter((id) =>
-      heroPair.neighborsB[this.heroQuery].includes(id),
-    );
-    this.heroFocus = new Set([this.heroQuery, ...this.heroShared]);
+    this.initHero();
+    this.initEvidence();
+    this.setHeroQuery(heroPair.example);
     // Center and uniformly scale each measured projection independently.
     // These display transforms do not align the two representation spaces.
     this.heroClouds = [this.normalize(heroPair.a), this.normalize(heroPair.b)];
@@ -76,7 +73,7 @@ export class GeometryView {
       this.stageStart = this.pairStart = this.queryStart = -10;
       this.previousNeighborhoods = null;
       this.animateSelection = false;
-      this.render(false);
+      this.render();
       this.drawHero();
       this.stopHero();
       this.startHero();
@@ -103,6 +100,7 @@ export class GeometryView {
         pointerId: e.pointerId,
         x: e.clientX,
         y: e.clientY,
+        moved: false,
         startX: e.clientX,
         startY: e.clientY,
       };
@@ -111,6 +109,15 @@ export class GeometryView {
     this.canvas.addEventListener("pointermove", (e) => {
       if (!e.isPrimary) return;
       if (this.drag) {
+        if (e.pointerId !== this.drag.pointerId) return;
+        if (!this.drag.moved) {
+          const dx = e.clientX - this.drag.startX;
+          const dy = e.clientY - this.drag.startY;
+          if (Math.hypot(dx, dy) < 6) return;
+          // Leave vertical touch gestures to the chapter's native scroll.
+          if (e.pointerType === "touch" && Math.abs(dy) > Math.abs(dx)) return;
+          this.drag.moved = true;
+        }
         this.yaw += (e.clientX - this.drag.x) * 0.008;
         this.pitch = Math.max(
           -1.2,
@@ -122,33 +129,43 @@ export class GeometryView {
       } else {
         this.hover = this.hitTest(e);
       }
-      this.render(false);
+      this.render();
     });
     this.canvas.addEventListener("pointerleave", () => {
       this.hover = null;
-      this.render(false);
+      this.render();
     });
     this.canvas.addEventListener("pointerup", (e) => {
       if (e.pointerId !== this.drag?.pointerId) return;
-      const moved =
-        Math.hypot(e.clientX - this.drag.startX, e.clientY - this.drag.startY) >
-        5;
+      const moved = this.drag.moved ||
+        Math.hypot(e.clientX - this.drag.startX, e.clientY - this.drag.startY) >= 6;
       this.drag = null;
       if (moved) {
-        this.render(false);
+        this.render();
         return;
       }
       const target = this.hitTest(e);
       if (!target) return;
       this.select(target.id);
     });
-    this.canvas.addEventListener("pointercancel", (e) => {
+    this.canvas.addEventListener("lostpointercapture", (e) => {
       if (e.pointerId !== this.drag?.pointerId) return;
       this.drag = null;
       this.hover = null;
-      this.render(false);
+      this.render();
     });
+    this.canvas.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown");
     this.canvas.addEventListener("keydown", (e) => {
+      if (e.shiftKey && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
+        e.preventDefault();
+        if (e.key === "ArrowLeft") this.yaw -= 0.14;
+        if (e.key === "ArrowRight") this.yaw += 0.14;
+        if (e.key === "ArrowUp") this.pitch = Math.max(-1.2, this.pitch - 0.14);
+        if (e.key === "ArrowDown") this.pitch = Math.min(1.2, this.pitch + 0.14);
+        this.hover = null;
+        this.render();
+        return;
+      }
       if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
       e.preventDefault();
       const direction = e.key === "ArrowRight" ? 1 : -1;
@@ -174,10 +191,144 @@ export class GeometryView {
     this.select(this.query);
     this.startHero();
   }
+  initHero() {
+    const caption = document.querySelector(".hero-evidence");
+    caption.innerHTML = `
+      <span class="observation hero-sample" aria-hidden="true"></span>
+      <span><strong class="hero-result" role="status"></strong>
+      <span class="hero-instruction">Select a point among the 606 observations.</span></span>`;
+    this.heroSample = caption.querySelector(".hero-sample");
+    this.heroResult = caption.querySelector(".hero-result");
+    caption.id = "hero-cloud-evidence";
+    this.hero.tabIndex = 0;
+    this.hero.setAttribute("aria-describedby", caption.id);
+    this.hero.setAttribute("aria-label", "Two independent encoders, pair 1. Select a point or use the left and right arrows to inspect an observation.");
+    const inspect = (id) => {
+      this.setHeroQuery(id);
+      this.select(id);
+      this.drawHero();
+    };
+    this.hero.addEventListener("click", (e) => {
+      if (!this.heroPositions) return;
+      const point = this.hitTest(e, this.hero, this.heroPositions.flat());
+      if (point) inspect(point.id);
+    });
+    this.hero.addEventListener("keydown", (e) => {
+      if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+      e.preventDefault();
+      const count = this.data.episodes.length;
+      inspect((this.heroQuery + (e.key === "ArrowRight" ? 1 : -1) + count) % count);
+    });
+  }
+  setHeroQuery(id) {
+    const pair = this.data.pairs[0];
+    this.heroQuery = id;
+    this.heroShared = pair.neighborsA[id].filter((n) => pair.neighborsB[id].includes(n));
+    this.heroFocus = new Set([id, ...this.heroShared]);
+    this.sprite(this.heroSample, id);
+    this.heroResult.textContent = `Observation #${this.data.episodes[id]} · ${this.heroShared.length} of 10 neighbors shared`;
+  }
+  initEvidence() {
+    this.side = 0;
+    this.strip = document.querySelector("#neighbor-strip");
+    this.strip.insertAdjacentHTML("beforebegin", `
+      <div class="geometry-inspection">
+        <span class="geometry-selection" role="status"></span>
+        <div class="geometry-side" role="group" aria-label="Show nearest neighbors">
+          <button type="button" aria-label="Show encoder A neighbors">A neighbors</button>
+          <button type="button" aria-label="Show encoder B neighbors">B neighbors</button>
+        </div>
+      </div>`);
+    this.selectionLabel = document.querySelector(".geometry-selection");
+    this.sideButtons = [...document.querySelectorAll(".geometry-side button")];
+    this.sideButtons.forEach((button, side) => {
+      button.onclick = () => {
+        this.side = side;
+        this.hover = null;
+        this.updateStrip();
+        this.render();
+      };
+    });
+    this.strip.setAttribute("role", "group");
+    this.thumbnails = this.data.pairs[0].neighborsA[this.query].map((_, rank) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      const preview = () => {
+        this.hover = { id: +button.dataset.id };
+        this.render();
+      };
+      const clear = () => {
+        this.hover = null;
+        this.render();
+      };
+      button.addEventListener("focus", preview);
+      button.addEventListener("blur", clear);
+      button.addEventListener("pointerenter", (e) => {
+        if (e.pointerType === "mouse") preview();
+      });
+      button.addEventListener("pointerleave", () => {
+        if (document.activeElement !== button) clear();
+      });
+      button.onclick = () => this.select(this.neighborhoods[0].lists[this.side][rank]);
+      this.strip.append(button);
+      return button;
+    });
+    this.strip.insertAdjacentHTML("afterend", `
+      <figure class="geometry-distribution">
+        <figcaption><strong>Shared neighbors per observation</strong><span class="geometry-bin-summary" role="status"></span></figcaption>
+        <div class="geometry-bins" role="group" aria-label="Choose an observation by shared neighbor count"></div>
+      </figure>`);
+    this.binSummary = document.querySelector(".geometry-bin-summary");
+    const binRow = document.querySelector(".geometry-bins");
+    this.distributions = this.data.pairs.map((pair) => {
+      const bins = Array.from({ length: 11 }, () => []);
+      pair.shared.forEach((count, id) => bins[count].push(id));
+      return bins;
+    });
+    this.binMaximum = Math.max(...this.distributions.flat().map((ids) => ids.length));
+    this.binButtons = this.distributions[0].map((_, count) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.innerHTML = `<i aria-hidden="true"></i><span>${count}</span>`;
+      button.onclick = () => {
+        const ids = this.distributions[this.pair][count];
+        this.select(ids[(ids.indexOf(this.query) + 1) % ids.length]);
+      };
+      binRow.append(button);
+      return button;
+    });
+  }
+  updateDistribution() {
+    const bins = this.distributions[this.pair];
+    const selected = this.neighborhoods[0].shared.size;
+    const total = this.data.episodes.length;
+    this.binSummary.textContent = `#${this.data.episodes[this.query]} · ${bins[selected].length} of ${total} share ${selected}/10`;
+    this.binButtons.forEach((button, count) => {
+      const n = bins[count].length;
+      const description = `${count} of 10 shared neighbors, ${n} of ${total} observations`;
+      button.disabled = !n;
+      button.title = n ? `${description}. Select an example.` : description;
+      button.setAttribute("aria-label", button.title);
+      button.setAttribute("aria-pressed", String(count === selected));
+      button.style.setProperty("--bar-size", (100 * n / this.binMaximum) + "%");
+    });
+  }
+  updateStrip() {
+    const { lists, shared } = this.neighborhoods[0];
+    const sideName = this.side ? "B" : "A";
+    this.sideButtons.forEach((b, i) => b.setAttribute("aria-pressed", String(i === this.side)));
+    this.strip.setAttribute("aria-label", `Encoder ${sideName}'s ten nearest observations in rank order`);
+    lists[this.side].forEach((id, rank) => {
+      const b = this.thumbnails[rank];
+      b.className = shared.has(id) ? "shared" : this.side ? "b-only" : "a-only";
+      b.dataset.id = id;
+      b.title = `Rank ${rank + 1} · Observation ${this.data.episodes[id]} · ${shared.has(id) ? "shared by both encoders" : `encoder ${sideName} only`}`;
+      b.setAttribute("aria-label", b.title);
+      this.sprite(b, id);
+    });
+  }
   sprite(el, index) {
-    const size =
-      parseFloat(getComputedStyle(el).backgroundSize.split(" ")[0]) / 32;
-    el.style.backgroundPosition = `${-(index % 32) * size}px ${-Math.floor(index / 32) * size}px`;
+    el.style.backgroundPosition = `${(index % 32) / 31 * 100}% ${Math.floor(index / 32) / 18 * 100}%`;
   }
   select(index) {
     this.hover = null;
@@ -196,17 +347,9 @@ export class GeometryView {
     document.querySelector("#geometry-mean").textContent =
       `${(p.mean * 100).toFixed(1)}%`;
     this.sprite(document.querySelector("#query-image"), this.query);
-    const strip = document.querySelector("#neighbor-strip");
-    strip.replaceChildren();
-    p.neighborsA[this.query].forEach((id) => {
-      const b = document.createElement("button");
-      b.className = shared.has(id) ? "shared" : "";
-      b.title = `Observation ${this.data.episodes[id]} · ${shared.has(id) ? "shared by both encoders" : "encoder A only"}`;
-      b.setAttribute("aria-label", b.title);
-      b.onclick = () => this.select(id);
-      strip.append(b);
-      this.sprite(b, id);
-    });
+    this.selectionLabel.textContent = `#${this.data.episodes[this.query]} · ${shared.size}/10 shared`;
+    this.updateDistribution();
+    this.updateStrip();
     this.render();
     this.startHero();
   }
@@ -289,18 +432,18 @@ export class GeometryView {
         "The same two spaces show both ten-neighbor sets for the selected observation. Curves join shared neighbor IDs.",
         "The two spaces show the selected neighborhood and additional measured neighborhoods in the current model pair.",
       ][next] +
-        " Drag to rotate, select a point to inspect, or use left and right arrow keys.",
+        " Drag or use Shift and an arrow key to rotate. Select a point or use the left and right arrow keys to browse observations.",
     );
     this.render();
     this.startHero();
   }
-  hitTest(event) {
-    const rect = this.canvas.getBoundingClientRect();
+  hitTest(event, canvas = this.canvas, points = this.points) {
+    const rect = canvas.getBoundingClientRect();
     const x = event.clientX - rect.left,
       y = event.clientY - rect.top;
     let best = null,
-      distance = 10;
-    for (const point of this.points) {
+      distance = event.pointerType === "touch" ? 19 : 10;
+    for (const point of points) {
       const d = Math.hypot(point.x - x, point.y - y);
       if (d < distance) {
         best = point;
@@ -312,25 +455,26 @@ export class GeometryView {
   // Orthographic projection and a uniform display scale retain the geometry.
   // Fit the full projected bounds, including outliers, inside each viewport.
   fitCloud(points, box, yaw = this.yaw, pitch = this.pitch) {
-    const projected = points.map((p, id) => ({
-      ...this.project(p, 0, 0, 1, yaw, pitch),
-      id,
-    }));
-    const xs = projected.map((p) => p.x),
-      ys = projected.map((p) => p.y);
-    const left = Math.min(...xs),
-      right = Math.max(...xs);
-    const top = Math.min(...ys),
-      bottom = Math.max(...ys);
-    const scale = Math.min(
-      box.w / (right - left || 1),
-      box.h / (bottom - top || 1),
-    );
-    return projected.map((p) => ({
-      ...p,
-      x: box.x + (p.x - (left + right) / 2) * scale,
-      y: box.y + (p.y - (top + bottom) / 2) * scale,
-    }));
+    const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+    const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+    const projected = points.map(([px, py, pz], id) => {
+      const x = px * cosY + pz * sinY;
+      const z = -px * sinY + pz * cosY;
+      const y = py * cosP - z * sinP;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+      return { id, x, y, z: py * sinP + z * cosP };
+    });
+    const scale = Math.min(box.w / (right - left || 1), box.h / (bottom - top || 1));
+    const cx = (left + right) / 2, cy = (top + bottom) / 2;
+    for (const p of projected) {
+      p.x = box.x + (p.x - cx) * scale;
+      p.y = box.y + (p.y - cy) * scale;
+    }
+    return projected;
   }
   glow(ctx, x, y, radius, color) {
     const halo = ctx.createRadialGradient(x, y, 0, x, y, radius);
@@ -401,18 +545,22 @@ export class GeometryView {
       return { id, lists, shared };
     });
   }
-  render(refreshSprites = true) {
+  render() {
     const setup = this.setup(this.canvas);
     if (!setup || !this.neighborhoods) return;
     const { ctx, w, h } = setup;
+    const stacked = w < 510 && h > w * 0.78;
+    this.canvas.classList.toggle("stacked-clouds", stacked);
+    const boxes = [0, 1].map((j) => stacked ? {
+      x: w * (j ? 0.59 : 0.41), y: h * (j ? 0.754 : 0.245),
+      w: w * 0.76, h: h * 0.43 - 8,
+    } : {
+      x: w * (j ? 0.755 : 0.245), y: h * 0.5,
+      w: Math.max(20, w * 0.46 - 12), h: Math.max(20, h - 48),
+    });
     const weights = this.pairWeights();
     const positions = ["a", "b"].map((side, j) => {
-      const box = {
-        x: w * (j ? 0.755 : 0.245),
-        y: h * 0.5,
-        w: Math.max(20, w * 0.46 - 12),
-        h: Math.max(20, h - 48),
-      };
+      const box = boxes[j];
       let blended;
       // Display-only interpolation joins corresponding observation IDs between
       // measured t-SNE snapshots. Membership always comes from the 192D lists.
@@ -442,8 +590,8 @@ export class GeometryView {
       const base = j ? colors.teal : colors.purple;
       this.glow(
         ctx,
-        w * (j ? 0.755 : 0.245),
-        h * 0.5,
+        boxes[j].x,
+        boxes[j].y,
         Math.min(w * 0.3, h * 0.6),
         base,
       );
@@ -451,11 +599,15 @@ export class GeometryView {
         .sort((a, b) => a.z - b.z)
         .forEach((p) => {
           const depth = clamp((p.z + 1) / 2);
-          ctx.globalAlpha = (0.53 + depth * 0.4) * (1 - 0.53 * focus);
-          this.dot(ctx, p, (w < 500 ? 1.5 : 2) + depth * 1.2, base);
+          ctx.globalAlpha = (0.41 + depth * 0.51) * (1 - 0.55 * focus);
+          this.dot(ctx, p, (w < 500 ? 1.15 : 1.65) + depth * 1.1, base);
         });
       ctx.globalAlpha = 1;
     });
+    if (stacked) {
+      this.label(ctx, "Encoder A", 8, 13, 12, colors.deep);
+      this.label(ctx, "Encoder B", w - 8, h - 12, 12, colors.teal, "right");
+    }
     const t = this.fraction(this.queryStart, 0.9);
     const layers = [
       [this.previousNeighborhoods, 1 - t],
@@ -487,6 +639,30 @@ export class GeometryView {
           w,
         );
     }
+    // Follow an observation by its ID before revealing its two neighbor lists.
+    if (focus < 1 || this.hover) {
+      const id = this.hover?.id ?? this.query;
+      const a = positions[0][id], b = positions[1][id];
+      ctx.save();
+      ctx.globalAlpha = this.hover ? 0.92 : (1 - focus) * 0.85;
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = colors.ink;
+      ctx.setLineDash([3, 4]);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.restore();
+      if (!this.hover) {
+        const label = "#" + this.data.episodes[id];
+        const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
+        ctx.globalAlpha = 1 - focus;
+        ctx.fillStyle = "#22212d";
+        ctx.fillRect(x - 30, y - 9, 60, 18);
+        this.label(ctx, label, x, y, 11, colors.ink, "center");
+        ctx.globalAlpha = 1;
+      }
+    }
     positions.forEach((points) => {
       for (const [groups, opacity] of layers) {
         if (!groups || opacity <= 0) continue;
@@ -514,12 +690,6 @@ export class GeometryView {
       : this.hover
         ? "pointer"
         : "grab";
-    if (refreshSprites) {
-      const ids = this.neighborhoods[0].lists[0];
-      document
-        .querySelectorAll("#neighbor-strip button")
-        .forEach((el, i) => this.sprite(el, ids[i]));
-    }
   }
   drawNeighborhood(ctx, positions, group, opacity, primary, w) {
     const compact = w < 500;
@@ -657,15 +827,15 @@ export class GeometryView {
       const a = positions[0][id],
         b = positions[1][id];
       const focus = this.heroFocus.has(id);
-      const c1 = { x: w * 0.22, y: h * 0.53 };
-      const c2 = { x: w * 0.8, y: h * 0.47 };
+      const c1 = { x: mix(a.x, w * 0.22, 0.78), y: mix(a.y, b.y, 0.46) };
+      const c2 = { x: mix(b.x, w * 0.8, 0.78), y: mix(a.y, b.y, 0.54) };
       const gradient = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
       gradient.addColorStop(0, colors.purple);
       gradient.addColorStop(0.5, "#b7b8ec");
       gradient.addColorStop(1, colors.teal);
-      ctx.globalAlpha = focus ? 0.41 : 0.14;
+      ctx.globalAlpha = id === this.heroQuery ? 0.85 : focus ? 0.46 : 0.12;
       ctx.strokeStyle = gradient;
-      ctx.lineWidth = focus ? 1.35 : 0.8;
+      ctx.lineWidth = id === this.heroQuery ? 2.0 : focus ? 1.35 : 0.75;
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.bezierCurveTo(c1.x, c1.y, c2.x, c2.y, b.x, b.y);
@@ -710,8 +880,8 @@ export class GeometryView {
         .forEach((point) => {
           if (this.heroFocus.has(point.id)) return;
           const depth = Math.max(0, Math.min(1, (point.z + 1) / 2));
-          ctx.globalAlpha = 0.58 + depth * 0.4;
-          this.dot(ctx, point, (compact ? 1.55 : 2.05) + depth * 1.25, color);
+          ctx.globalAlpha = 0.42 + depth * 0.47;
+          this.dot(ctx, point, (compact ? 1.15 : 1.65) + depth * 1.23, color);
         });
       ctx.globalAlpha = 1;
       this.heroShared.forEach((id) => {
@@ -778,7 +948,7 @@ export class GeometryView {
     if (this.frame !== null || !active()) return;
     const draw = () => {
       if (this.heroVisible && !this.heroPaused) this.drawHero();
-      if (explorerActive()) this.render(false);
+      if (explorerActive()) this.render();
     };
     draw();
     if (this.reduced) return;
@@ -796,7 +966,6 @@ export class GeometryView {
           this.transitionTime += seconds;
         }
         if (this.explorerVisible && !this.explorerPaused) {
-          this.explorerTime += seconds;
           if (this.explorationStep === 0 && !this.drag && !this.hover)
             this.yaw += seconds * 0.075;
         }

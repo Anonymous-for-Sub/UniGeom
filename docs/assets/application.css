@@ -76,10 +76,88 @@
 }
 .app-status {
   position: absolute;
-  inset: auto 12px 12px;
+  left: 12px;
+  bottom: 12px;
   margin: 0;
-  color: #dfdfed;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: #1b1b25ed;
+  color: #eeeef4;
   font-size: 13px;
+}
+.app-status button {
+  min-height: 36px;
+  margin-left: 8px;
+  color: inherit;
+}
+.app-part-marker,
+.app-orbit-hint {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+}
+.app-part-marker {
+  top: 0;
+  left: 0;
+  color: #a9e8d6;
+  opacity: 0;
+}
+.app-part-marker::before,
+.app-part-marker::after {
+  position: absolute;
+  content: "";
+  box-shadow: 0 0 2px #171d21;
+}
+.app-part-marker::before {
+  inset: -6px auto auto -6px;
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.app-part-marker::after {
+  bottom: 4px;
+  left: 4px;
+  width: 24px;
+  height: 1px;
+  background: currentColor;
+  transform: rotate(-40deg);
+  transform-origin: left;
+}
+.app-part-marker span,
+.app-orbit-hint {
+  border: 1px solid #9ea7ad57;
+  background: #1b1b25ed;
+  color: #eeeef4;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.app-part-marker span {
+  position: absolute;
+  left: 21px;
+  bottom: 17px;
+  padding: 3px 7px;
+  border-radius: 5px;
+}
+.app-part-marker.label-left span {
+  right: 21px;
+  left: auto;
+}
+.app-part-marker.label-left::after {
+  left: -4px;
+  transform: rotate(-140deg);
+}
+.app-orbit-hint {
+  bottom: 12px;
+  left: 12px;
+  padding: 4px 8px;
+  border-radius: 20px;
+}
+#application-scene:not([data-ready="true"]) .app-orbit-hint {
+  display: none;
 }
 .app-route {
   display: flex;

@@ -89,3 +89,104 @@
 #interface-diagram [aria-hidden="true"] {
   pointer-events: none;
 }
+
+#prediction-gains {
+  order: 4;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.prediction-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.prediction-toolbar .budget-options button { white-space: nowrap; }
+.prediction-toolbar h3 {
+  margin: 0;
+  font-size: clamp(16px, 2vw, 21px);
+  font-weight: 600;
+}
+#prediction-matrix table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  color: var(--ink);
+  font-size: clamp(12px, 1.2vw, 16px);
+  font-variant-numeric: tabular-nums;
+}
+#prediction-matrix caption {
+  padding: 9px 0 16px;
+  text-align: left;
+  color: var(--muted);
+  font-size: 13px;
+}
+#prediction-matrix th,
+#prediction-matrix td {
+  border-block-end: 1px solid var(--line);
+  padding: 10px 6px;
+  text-align: right;
+}
+#prediction-matrix th:first-child {
+  width: 25%;
+  text-align: left;
+}
+#prediction-matrix th { font-weight: 550; }
+#prediction-matrix thead th { color: var(--muted); }
+#prediction-matrix thead span { display: block; color: var(--ink); }
+#prediction-matrix [data-method="residual"] {
+  background: #272438;
+  color: #e1dbff;
+}
+#prediction-gains #prediction-summary {
+  margin: 16px 0 0;
+  line-height: 1.5;
+}
+#prediction-summary strong { color: #d6ceff; }
+#slide-results #results-evidence[data-figure="prediction-controls"] {
+  order: 5;
+  align-items: flex-start;
+  margin: 0;
+}
+#results-evidence[data-figure="prediction-controls"] figcaption { display: none; }
+#results-evidence[data-figure="prediction-controls"] .evidence-image {
+  display: inline-flex;
+  width: auto;
+  padding: 3px 12px 3px 4px;
+  gap: 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+}
+#slide-results #results-evidence[data-figure="prediction-controls"] img {
+  width: 36px;
+  height: 36px;
+  max-height: none;
+  object-fit: contain;
+}
+@media (max-width: 480px) {
+  #prediction-matrix th, #prediction-matrix td { padding: 10px 2px; }
+  .prediction-toolbar .budget-options { flex: none; }
+}
+
+.interface-token-picker { display: none; }
+@media (max-width: 800px) {
+  .interface-token-picker {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 4px 12px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .interface-token-picker select {
+    min-width: 48px;
+    margin-inline-start: 3px;
+    padding: 4px;
+  }
+}

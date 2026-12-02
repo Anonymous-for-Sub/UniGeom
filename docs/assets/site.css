@@ -2683,3 +2683,16 @@ h3 {
   max-height: none;
   padding: 16px;
 }
+
+.cohort-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--purple);
+  text-decoration: underline;
+  text-decoration-color: #a29cff70;
+  text-underline-offset: .3em;
+  font-size: var(--control);
+}
+.cohort-link:hover, .cohort-link:focus-visible { text-decoration-color: currentColor; }
+.cohort-link[hidden] { display: none; }

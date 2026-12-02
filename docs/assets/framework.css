@@ -250,3 +250,29 @@
     animation: none;
   }
 }
+
+.native-framework .fw-compact-step,
+.native-framework.fw-compact .fw-overview {
+  display: none;
+}
+.native-framework.fw-compact[data-framework-step="0"] [data-view="0"],
+.native-framework.fw-compact[data-framework-step="1"] [data-view="1"],
+.native-framework.fw-compact[data-framework-step="2"] [data-view="2"],
+.native-framework.fw-compact[data-framework-step="3"] [data-view="3"] {
+  display: inline;
+}
+@media (max-width: 800px), (max-width: 1000px) and (max-height: 500px) and (pointer: coarse) {
+  .connection-stage #framework-diagram.native-framework-viewport {
+    height: auto;
+    max-height: none;
+    overflow: hidden;
+    background: #191820;
+  }
+  #framework-diagram.native-framework-viewport .native-framework.fw-compact {
+    width: 100%;
+    min-width: 0;
+    max-width: 490px;
+    height: auto;
+    margin-inline: auto;
+  }
+}
