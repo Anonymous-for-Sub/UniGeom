@@ -1,11 +1,11 @@
-import { buildScene } from "./application-scene/scene.js?v=20261202";
+import { buildScene } from "./application-scene/scene.js?v=20261202b";
 import { createRenderer } from "./application-scene/render.js?v=20261126j";
 
 const stages = [
   {
     title: "Start with familiar dynamics",
     description:
-      "The robot carries a coupling through a bright workspace. Its native encoder supplies states to the existing predictor.",
+      "The robot carries a coupling around two safety bollards. Its native encoder supplies states to the existing predictor.",
     location: "Bright workspace",
     encoder: "Native encoder B",
     bridge: "Native state",
@@ -21,13 +21,13 @@ const stages = [
   {
     title: "Reuse the same predictor",
     description:
-      "In the factory, the robot places the coupling. The interface changes how it sees the scene; the predictor remains frozen.",
+      "The robot aligns the coupling with the factory fixture, releases it and backs away. The fitted interface supplies states to the frozen predictor.",
     location: "Factory",
     encoder: "Source encoder A",
     bridge: "Fitted T",
   },
 ];
-const reducedTimes = [5, 18.5, 35.4];
+const reducedTimes = [10.8, 18.5, 37.2];
 const duration = 26;
 const speed = 1.5;
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));

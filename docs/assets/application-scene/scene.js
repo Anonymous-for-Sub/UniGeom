@@ -32,7 +32,7 @@ const units = new Vector3(1, 1, 1);
 const vector = (a) => new Vector3(...a);
 const rotation = (q) => new Quaternion(q[1], q[2], q[3], q[0]).normalize();
 const matrix = (p, q) => new Matrix4().compose(vector(p), rotation(q), units);
-const identity = new Matrix4();
+const upAxis = new Vector3(0, 0, 1);
 const clamp = (x) => Math.max(0, Math.min(1, x));
 function ease(x) {
   x = clamp(x);
@@ -64,7 +64,31 @@ function baseX(t) {
   if (t < 12) return -3.28 + (2.05 / 11.2) * (t - 0.8);
   if (t < 27) return sampleKeys(t, path);
   if (t < 29) return 2.2 - 0.22 * ((29 - t) / 2) ** 2;
-  return 2.2;
+  return 2.2 - 0.46 * ramp(t, 35.8, 38.8);
+}
+// Ease into the free side of the aisle, pass the bollards, then line up with
+// the receiving stand. The base faces the tangent throughout the turn.
+function aisleRoute(x) {
+  const start = -2.88, enter = -1.36, leave = -0.82, end = 0.9;
+  const entering = x < enter;
+  const u = entering ? clamp((x - start) / (enter - start))
+    : clamp((end - x) / (end - leave));
+  const offset = 0.69 * u ** 3 * (10 + u * (-15 + 6 * u));
+  const slope = 0.69 * 30 * u ** 2 * (1 - u) ** 2 /
+    (entering ? enter - start : leave - end);
+  return { y: -0.55 + offset, yaw: Math.atan(slope) };
+}
+// Arc length drives the foot cycle on the bend and reverses on the way out.
+const strideStart = path[0][1], strideStep = 0.025, arcLengths = [0];
+const routeSteps = Math.ceil((path.at(-1)[1] - strideStart) / strideStep);
+for (let i = 1; i <= routeSteps; i++) {
+  const x = strideStart + i * strideStep;
+  const dy = aisleRoute(x).y - aisleRoute(x - strideStep).y;
+  arcLengths.push(arcLengths[i - 1] + Math.hypot(strideStep, dy));
+}
+function routeDistance(x) {
+  const i = Math.max(0, Math.min(routeSteps, (x - strideStart) / strideStep));
+  return mix(arcLengths[Math.floor(i)], arcLengths[Math.ceil(i)], i % 1);
 }
 // Fold the load in before the doorway, then raise, align, lower and withdraw.
 // Times use the 39-second source clock; app.js retains the 26-second loop.
@@ -234,6 +258,24 @@ export function buildScene(meshes, rig) {
     ...makeItem(unpackMesh(source), palette[material]),
     surface: material,
   }));
+  // Rubber feet and reflective collars identify the blocked section of aisle.
+  const bollards = [];
+  const bollardX = -1.08;
+  for (const y of [-0.54, -0.99]) {
+    for (const [radius, low, high, color] of [
+      [0.132, 0, 0.045, "#363b44"],
+      [0.075, 0.045, 0.31, "#f4a54c"],
+      [0.075, 0.31, 0.365, "#fff1ca"],
+      [0.075, 0.365, 0.405, "#f4a54c"],
+      [0.075, 0.405, 0.46, "#fff1ca"],
+      [0.075, 0.46, 0.49, "#f4a54c"],
+    ]) {
+      const item = makeItem(cylinder(radius, high - low, 24), color);
+      item.transform.makeTranslation(bollardX, y, (low + high) / 2);
+      objects.push(item);
+    }
+    bollards.push({ x: bollardX, y, radius: 0.132, height: 0.49 });
+  }
   const geometry = Object.fromEntries(
     Object.entries(meshes.robot).map(([key, m]) => [key, unpackMesh(m)]),
   );
@@ -262,17 +304,20 @@ export function buildScene(meshes, rig) {
   const delta = new Quaternion(),
     factor = new Vector3();
   const placed = new Matrix4();
-  // A side grasp: cylinder axis follows the hand's X axis. Grip 7 mm above
+  // A side grasp: cylinder axis follows the hand's X axis. Grip 7.6 mm above
   // its center, leaving the fingertips above the flat receiving surface.
   const graspOffset = new Matrix4().compose(
-    new Vector3(0.007, 0, 0),
+    new Vector3(0.0076, 0, 0),
     new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2),
     units,
   );
   function pose(t) {
     const x = baseX(t),
-      distance = x + 3.28;
-    const weight = ramp(distance, 0, 0.1) * (1 - ramp(distance, 5.25, 5.48));
+      distance = routeDistance(x),
+      { y, yaw } = aisleRoute(x);
+    const weight = t < 29
+      ? ramp(x, -3.28, -3.18) * (1 - ramp(x, 1.97, 2.2))
+      : ramp(t, 35.8, 36.3) * (1 - ramp(t, 38.3, 38.8));
     const z =
       rig.baseZ +
       0.009 * weight * Math.sin((2 * Math.PI * distance) / 0.31) ** 2;
@@ -293,8 +338,10 @@ export function buildScene(meshes, rig) {
       const b = links[i];
       pos.copy(b.position);
       qa.copy(b.orientation);
-      if (b.name === "base") pos.set(x, -0.55, z);
-      else if (b.joint)
+      if (b.name === "base") {
+        pos.set(x, y, z);
+        qa.setFromAxisAngle(upAxis, yaw);
+      } else if (b.joint)
         qa.multiply(delta.setFromAxisAngle(b.axis, joints[b.joint.name] || 0));
       if (i === rig.pad.b || i === rig.otherPad.b)
         pos.y +=
@@ -316,9 +363,9 @@ export function buildScene(meshes, rig) {
     band.transform.copy(part.transform);
     shadows.forEach((item, j) => {
       const f = j / (shadows.length - 1);
-      pos.set(x - 0.02, -0.53, 0.009 + f * 0.0008);
+      pos.set(x - 0.02, y + 0.02, 0.009 + f * 0.0008);
       factor.set(0.51 - 0.19 * f, 0.25 - 0.095 * f, 1);
-      item.transform.compose(pos, identityQuaternion, factor);
+      item.transform.compose(pos, qa.setFromAxisAngle(upAxis, yaw), factor);
       item.opacity = (0.025 + 0.06 * f * f) * (8 / shadows.length);
     });
   }
@@ -335,7 +382,7 @@ export function buildScene(meshes, rig) {
     pose(t);
     const x = baseX(t);
     const close = ramp(t, 25, 32);
-    const wide = Math.max(1 - ramp(t, 1.2, 4.2), ramp(t, 36, 39));
+    const wide = Math.max(1 - ramp(t, 1.2, 4.2), ramp(t, 37.8, 39));
     const height = mix(1.9, 1.44, close);
     // In portrait, establish the room around the robot. Wide screens can
     // establish both rooms at once without losing the robot in empty space.
@@ -347,13 +394,13 @@ export function buildScene(meshes, rig) {
     const angle = mix(0.25, -0.24, close) + orbit;
     target.set(
       mix(x + mix(0.12, 0.24, close), overviewX, wide),
-      mix(-0.31, 0.12, wide),
+      mix(aisleRoute(x).y * 0.72 + 0.09, 0.12, wide),
       mix(mix(0.58, 0.49, close), 0.65, wide),
     );
     eye.set(
       target.x + 4 * Math.sin(angle),
       target.y - 4 * Math.cos(angle),
-      target.z + mix(1.53, 1.72, close),
+      target.z + mix(1.53, 1.72, close) + 0.97 * ramp(t, 4, 9) * (1 - ramp(t, 18, 24)),
     );
     cameraWorld.lookAt(eye, target, up).setPosition(eye);
     projection.makeOrthographic(
@@ -374,6 +421,7 @@ export function buildScene(meshes, rig) {
   function inspect(t) {
     pose(t);
     return {
+      bollards,
       armAngles: armAngles(rig, t).slice(),
       partTransform: Array.from(part.transform.elements),
       linkTransforms: links.map((link) => Array.from(link.world.elements)),
@@ -385,4 +433,3 @@ export function buildScene(meshes, rig) {
   }
   return { frame, inspect };
 }
-const identityQuaternion = new Quaternion();
