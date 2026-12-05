@@ -1,4 +1,4 @@
-import { concreteGrain, epoxyGrain } from "./scanned-materials.js";
+import { concreteGrain, epoxyGrain, kraftGrain } from "./scanned-materials.js?v=20261205b";
 
 // The same indexed triangles, camera and light model are used by both backends.
 function decode(encoded, Type) {
@@ -36,6 +36,7 @@ const finishes = {
   polymer:  ["polymer", 5, .52, 0],
   shell:    ["enamel", 6, .29, 0],
   cast:     ["metal", 4, .49, .55],
+  kraft:    ["kraft", 4, .92, 0],
   paper:    ["paper", 2, .94, 0],
   tape:     ["", 1, .27, 0],
   wood:     ["wood", 1.2, .78, 0],
@@ -53,9 +54,10 @@ const finishNames = {
   "Industrial purple polymer": "polymer",
   "UniGeom theme 8080FF": "shell",
   "Unprinted shipping paper": "paper",
-  "Kraft corrugated cardboard": "paper",
+  "Kraft corrugated cardboard": "kraft",
   "Translucent packing tape": "tape",
   "Pallet wood": "wood",
+  "Birch worktop edge": "wood",
   "Cool industrial plaster": "plaster",
   "Muted blue grey laboratory plaster": "plaster",
   black: "rubber", white: "shell", gray: "cast", metal: "metal",
@@ -82,6 +84,14 @@ function surfaceTexture(name) {
         const b = scan[((2 * x + y + 47) >> 1 & 127) * SIZE +
                        ((x - 2 * y + 31) >> 1 & 127)];
         data[y * side + x] = Math.round(128 + contrast * (.54 * a + .46 * b - 128));
+      }
+    }
+  } else if (kind === "kraft") {
+    // Mirror the edges of the photographed sidewall sample for a seamless tile.
+    for (let y = 0; y < SIZE; y++) {
+      const row = Math.min(y, SIZE - 1 - y) * (SIZE / 2);
+      for (let x = 0; x < SIZE; x++) {
+        data[y * SIZE + x] = kraftGrain[row + Math.min(x, SIZE - 1 - x)];
       }
     }
   } else fillGrain(data, kind, finish);

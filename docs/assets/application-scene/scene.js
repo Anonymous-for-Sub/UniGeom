@@ -1,5 +1,8 @@
 import { Matrix4, Quaternion, Vector3 } from "./three-math.js";
-import { unpackMesh } from "./render.js?v=20261205a";
+import { unpackMesh } from "./render.js?v=20261205b";
+import { shadeWorkshop } from "./workshop-occlusion.js";
+import { finishFurniture } from "./furniture.js";
+import { makeCartons, retainRoomGeometry } from "./cartons.js";
 
 const palette = {
   "Satin laboratory epoxy": "#d6d5c9",
@@ -276,10 +279,15 @@ const makeItem = (mesh, hex) => ({
 });
 
 export function buildScene(meshes, rig) {
-  const objects = Object.entries(meshes.room).map(([material, source]) => ({
-    ...makeItem(unpackMesh(source), palette[material]),
-    surface: material,
-  }));
+  const objects = [];
+  for (const [surface, source] of Object.entries(meshes.room)) {
+    const mesh = unpackMesh(source);
+    if (retainRoomGeometry(surface, mesh)) objects.push({ ...makeItem(mesh, palette[surface]), surface });
+  }
+  const originalRoomCount = objects.length;
+  finishFurniture(objects, makeItem);
+  objects.push(...makeCartons(makeItem));
+  shadeWorkshop(objects.slice(originalRoomCount));
   // Rubber feet and reflective collars identify the blocked section of aisle.
   const bollards = [];
   const bollardX = -1.08;

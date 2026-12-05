@@ -1,4 +1,4 @@
-import { initApplication } from "./application.js?v=20261205a";
+import { initApplication } from "./application.js?v=20261205b";
 import { initFramework, frameworkSteps } from "./framework.js?v=20261202a";
 import { GeometryView } from "./geometry.js?v=20261202a";
 import { initInterface } from "./diagrams.js?v=20261202a";

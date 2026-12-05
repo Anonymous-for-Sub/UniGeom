@@ -19,3 +19,6 @@ Concrete floor detail uses reduced luminance tiles derived from the CC0 Poly Hav
 https://polyhaven.com/a/concrete_floor_worn_02
 https://polyhaven.com/a/concrete_floor_painted
 https://polyhaven.com/license
+
+Kraft board surface grain is sampled from Rahul Chaudhary’s Cardboard Box 01 albedo, CC0.
+https://polyhaven.com/a/cardboard_box_01
