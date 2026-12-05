@@ -1,3 +1,5 @@
+import { armSurfaceFinishes } from "./arm-finishes.js";
+import { go2SurfaceFinishes } from "./go2-finishes.js";
 import { Matrix4 } from "./three-math.js";
 import { concreteGrain, epoxyGrain, kraftGrain } from "./scanned-materials.js?v=20261205b";
 
@@ -23,7 +25,9 @@ export function unpackMesh(source) {
 
 // A finish has a grain scale in cycles/metre, perceptual roughness, and metalness.
 // Coatings use the dielectric response even when their substrate is steel.
+const robotFinishes = { ...armSurfaceFinishes, ...go2SurfaceFinishes };
 const finishes = {
+  ...robotFinishes,
   plain:    ["", 1, .78, 0],
   concrete: ["concrete", .75, .89, 0],
   epoxy:    ["epoxy", 1.15, .39, 0],
@@ -70,9 +74,9 @@ const finishNames = {
 const SIZE = 128;
 const surfaceCache = new Map();
 function surfaceTexture(name) {
-  const finish = finishNames[name] || "plain";
+  const finish = Object.hasOwn(robotFinishes, name) ? name : finishNames[name] || "plain";
   if (surfaceCache.has(finish)) return surfaceCache.get(finish);
-  const [kind, scale, roughness, metalness] = finishes[finish];
+  const [kind, scale, roughness, metalness, clearcoat = 0, reflection = 1] = finishes[finish];
   const scan = kind === "concrete" ? concreteGrain : kind === "epoxy" ? epoxyGrain : null;
   const side = scan ? 2 * SIZE : SIZE;
   const data = new Uint8Array(side * side);
@@ -112,7 +116,7 @@ function surfaceTexture(name) {
     }
     levels.push(small);
   }
-  const result = { data, levels, side, scale: scale * SIZE / side, roughness, metalness, active: !!kind };
+  const result = { data, levels, side, scale: scale * SIZE / side, roughness, metalness, clearcoat, reflection, robot: Object.hasOwn(robotFinishes, name), active: !!kind };
   surfaceCache.set(finish, result);
   return result;
 }
@@ -186,31 +190,23 @@ function opticalCenter(view) {
   return [-m[8], -m[9], -m[10], -m[11]];
 }
 
-const vertex = `
-attribute vec3 p, n;
-attribute float occlusion;
-uniform mat4 camera, model;
-uniform vec3 color;
-uniform vec4 viewer;
-uniform vec2 finish;
-varying vec3 lit;
-varying vec2 surfaceUV;
-varying vec3 groundPoint;
-
+// Interpolate normals on the moving hardware before evaluating reflections.
+// The same lighting function also serves the less expensive room vertex pass.
+const roomLighting = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+#define LIGHT_PRECISION highp
+#else
+#define LIGHT_PRECISION mediump
+#endif
+uniform LIGHT_PRECISION vec3 color;
+uniform LIGHT_PRECISION vec4 viewer;
+uniform LIGHT_PRECISION vec2 finish, coating;
 float panel(vec3 ray, vec3 world, vec3 center, vec2 size, float blur) {
   float t = (center.z - world.z) / max(.035, ray.z);
   vec2 miss = max(abs(world.xy + t * ray.xy - center.xy) - size, vec2(0.0));
   return clamp(ray.z * 5.0, 0.0, 1.0) * blur / (blur + dot(miss, miss));
 }
-void main() {
-  vec3 normal = normalize(mat3(model) * n);
-  vec3 world = (model * vec4(p, 1.0)).xyz;
-  groundPoint = world;
-  vec3 an = abs(n);
-  surfaceUV = an.z >= an.x && an.z >= an.y ? p.xy : (an.x >= an.y ? p.yz : p.xz);
-  gl_Position = camera * vec4(world, 1.0);
-  if (dot(color, color) == 0.0) { lit = vec3(0.0); return; }
-
+vec3 roomLighting(vec3 normal, vec3 world) {
   vec3 key = vec3(-4.3, -3.0, 3.4) - world;
   vec3 lab = vec3(-2.35, .35, 2.95) - world;
   vec3 task = vec3(2.2, -1.35, 2.5) - world;
@@ -245,19 +241,58 @@ void main() {
   float fresnel = edge*edge*edge*edge*edge * (1.0-.82*r);
   vec3 albedo = color * color;
   vec3 f0 = mix(vec3(.038),albedo,m);
-  vec3 radiance = (1.0-m)*albedo*irradiance + (f0+(1.0-f0)*fresnel)*environment;
+  // A thin dielectric top coat follows the room highlights on painted shells.
+  float coatF = coating.x * (.04 + .96 * fresnel);
+  vec3 radiance = (1.0 - coatF) * ((1.0-m)*albedo*irradiance)
+    + ((1.0-coatF)*(f0+(1.0-f0)*fresnel) + coatF) * environment * coating.y;
   // A gentle highlight shoulder keeps the pale shell's texture inside the
   // display range even when it passes directly beneath the receiving light.
   vec3 highlight = max(radiance - .80, vec3(0.0));
-  lit = sqrt(min(radiance, .80) + .20 * highlight / (.20 + highlight)) * occlusion;
+  return sqrt(min(radiance, .80) + .20 * highlight / (.20 + highlight));
 }`;
-const fragment = `precision mediump float;
-varying vec3 lit; varying vec2 surfaceUV;
+
+const vertex = `
+attribute vec3 p, n;
+attribute float occlusion;
+uniform mat4 camera, model;
+${roomLighting}
+uniform bool robotSurface;
+varying LIGHT_PRECISION vec3 interpolatedNormal;
+varying LIGHT_PRECISION vec3 lit;
+varying LIGHT_PRECISION vec2 surfaceUV;
+varying LIGHT_PRECISION vec3 groundPoint;
+
+void main() {
+  interpolatedNormal = vec3(0.0);
+  vec3 normal = normalize(mat3(model) * n);
+  vec3 world = (model * vec4(p, 1.0)).xyz;
+  groundPoint = world;
+  vec3 an = abs(n);
+  surfaceUV = an.z >= an.x && an.z >= an.y ? p.xy : (an.x >= an.y ? p.yz : p.xz);
+  gl_Position = camera * vec4(world, 1.0);
+  if (dot(color, color) == 0.0) { lit = vec3(0.0); return; }
+
+  if (robotSurface) {
+    interpolatedNormal = normal;
+    lit = vec3(occlusion);
+  } else {
+    lit = roomLighting(normal, world) * occlusion;
+  }
+}`;
+const fragment = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+${roomLighting}
+uniform bool robotSurface;
+varying LIGHT_PRECISION vec3 interpolatedNormal;
+varying LIGHT_PRECISION vec3 lit; varying LIGHT_PRECISION vec2 surfaceUV;
 uniform float opacity, surfaceScale;
 uniform sampler2D grain;
 uniform bool contactShadow, groundShadow;
 uniform vec4 floorUV;
-varying vec3 groundPoint;
+varying LIGHT_PRECISION vec3 groundPoint;
 uniform sampler2D shadowMap;
 void main() {
   float textureShade = texture2D(grain, surfaceUV * surfaceScale).r * (255.0 / 128.0);
@@ -267,7 +302,10 @@ void main() {
     vec2 uv = (groundPoint.xy - floorUV.xy) * floorUV.zw;
     factor -= .99 * texture2D(shadowMap, uv).r;
   }
-  gl_FragColor = vec4(lit * textureShade * factor, opacity * falloff * falloff);
+  vec3 reflected = lit;
+  if (robotSurface)
+    reflected *= roomLighting(normalize(interpolatedNormal), groundPoint);
+  gl_FragColor = vec4(reflected * textureShade * factor, opacity * falloff * falloff);
 }`;
 
 function glRenderer(gl) {
@@ -299,6 +337,8 @@ function glRenderer(gl) {
   const floorUV = gl.getUniformLocation(program, "floorUV");
   gl.uniform1i(gl.getUniformLocation(program, "shadowMap"), 1);
   const finish = gl.getUniformLocation(program, "finish");
+  const coating = gl.getUniformLocation(program, "coating");
+  const robotSurface = gl.getUniformLocation(program, "robotSurface");
   const surfaceScale = gl.getUniformLocation(program, "surfaceScale");
   gl.uniform1i(gl.getUniformLocation(program, "grain"), 0);
   const textures = new Map(), shadowMaps = new Map();
@@ -354,6 +394,8 @@ function glRenderer(gl) {
     gl.bindTexture(gl.TEXTURE_2D, textures.get(t));
     gl.uniform1f(surfaceScale, t.scale);
     gl.uniform2f(finish, t.roughness, t.metalness);
+    gl.uniform2f(coating, t.clearcoat, t.reflection);
+    gl.uniform1i(robotSurface, t.robot);
   }
   gl.enable(gl.BLEND);
   gl.blendFuncSeparate(
@@ -480,7 +522,7 @@ function canvasRenderer(canvas) {
       for (const { mesh, transform, rgb, opacity = 1, surface } of items) {
         const m = transform.elements;
         const tile = surfaceTexture(surface);
-        const { roughness, metalness } = tile;
+        const { roughness, metalness, clearcoat, reflection } = tile;
         const blur = .10 + 1.65 * roughness * roughness;
         const contactShadow = surface === "Contact shadow";
         const shadow = !rgb[0] && !rgb[1] && !rgb[2];
@@ -554,10 +596,12 @@ function canvasRenderer(canvas) {
           const room = .09+.30*Math.max(rz,0)+.15*Math.max(-ry,0);
           const edge = 1-Math.min(1,Math.max(0,nv));
           const fr = edge*edge*edge*edge*edge*(1-.82*roughness);
+          const coatF = clearcoat * (.04 + .96 * fr);
           for (let ch = 0; ch < 3; ch++) {
             const irradiance = ambient*ambientTint[ch]+day*dayTint[ch]+ceiling*labTint[ch]+lamp*taskTint[ch];
             const env = room + win*dayTint[ch]+labStrip*labTint[ch]+taskStrip*taskTint[ch];
-            const light = base[ch]*irradiance + (f0[ch]+(1-f0[ch])*fr)*env;
+            const specular = f0[ch] + (1-f0[ch])*fr;
+            const light = (1-coatF)*base[ch]*irradiance + ((1-coatF)*specular+coatF)*env*reflection;
             const highlight = Math.max(0, light-.80);
             projected[b+3+ch] = reciprocal*ao*Math.sqrt(Math.min(light,.80)+.20*highlight/(.20+highlight));
           }

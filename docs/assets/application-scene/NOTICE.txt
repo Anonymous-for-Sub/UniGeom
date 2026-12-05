@@ -10,6 +10,9 @@ The wrist housing and parallel jaws are derived from link6.obj, left.obj
 and right.obj. The meshes were simplified and quantized for web display.
 Joint transforms, original arm poses, finger pad positions, and an additional
 placement and withdrawal pose are used for the animated figure.
+Surface normals and material boundaries are derived from the original CAD.
+The display finishes separate the arm links, joint housings, gripper and
+quadruped panels.
 The robot mesh license is reproduced in ROBOT-APACHE-2.0.txt.
 
 three-math.js contains the tree-shaken Matrix4, Vector3 and Quaternion classes

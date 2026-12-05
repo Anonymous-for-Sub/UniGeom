@@ -1,5 +1,5 @@
-import { buildScene } from "./application-scene/scene.js?v=20261205c";
-import { createRenderer } from "./application-scene/render.js?v=20261205c";
+import { buildScene } from "./application-scene/scene.js?v=20261206a";
+import { createRenderer } from "./application-scene/render.js?v=20261206a";
 
 const stages = [
   {

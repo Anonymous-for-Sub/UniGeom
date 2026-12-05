@@ -1,5 +1,7 @@
+import { armSurfaceParts } from "./arm-finishes.js";
+import { go2SurfaceParts } from "./go2-finishes.js";
 import { Matrix4, Quaternion, Vector3 } from "./three-math.js";
-import { unpackMesh } from "./render.js?v=20261205c";
+import { unpackMesh } from "./render.js?v=20261206a";
 import { fixtureVisibility } from "./fixture-visibility.js";
 import { createFloorShadow } from "./floor-shadows.js";
 import { shadeWorkshop } from "./workshop-occlusion.js?v=20261205c";
@@ -321,10 +323,14 @@ export function buildScene(meshes, rig) {
     world: new Matrix4(),
   }));
   const robot = rig.geoms.map((g) => {
-    const item = makeItem(geometry[g.mesh], palette[g.material]);
-    item.surface = g.material;
-    objects.push(item);
-    return { item, body: g.body, offset: matrix(g.p, g.q) };
+    const mesh = geometry[g.mesh];
+    const parts = armSurfaceParts(g, mesh) ?? go2SurfaceParts(g, mesh) ??
+      [{ mesh, color: palette[g.material], surface: g.material }];
+    // Every finish on a rigid part follows the original joint transform.
+    const transform = new Matrix4();
+    for (const part of parts)
+      objects.push({ mesh: part.mesh, rgb: rgb(part.color), surface: part.surface, transform });
+    return { transform, body: g.body, offset: matrix(g.p, g.q) };
   });
   const part = makeItem(turnedSection([
     [0.0104, -0.0275], [0.0115, -0.0264], [0.0115, 0.0264],
@@ -340,7 +346,7 @@ export function buildScene(meshes, rig) {
   // contact shading attached to that pad as the gait lifts it off the floor.
   const footShadows = links.flatMap((link, i) => {
     if (!link.name.endsWith("_calf")) return [];
-    const pad = rig.geoms.find(g => g.body === i && g.material === "black");
+    const pad = rig.geoms.find(g => g.body === i && g.mesh === 30);
     const shadow = makeItem(disc, "#1e2022");
     shadow.surface = "Contact shadow";
     return [{ link, center: vector(pad.p), shadow }];
@@ -403,8 +409,8 @@ export function buildScene(meshes, rig) {
       local.compose(pos, qa, units);
       b.world.multiplyMatrices(links[b.parent].world, local);
     }
-    for (const { item, body, offset } of robot)
-      item.transform.multiplyMatrices(links[body].world, offset);
+    for (const { transform, body, offset } of robot)
+      transform.multiplyMatrices(links[body].world, offset);
     if (t <= placement.releaseTime) {
       const hand = links[rig.pad.b].world;
       pos.copy(left).applyMatrix4(hand);
