@@ -452,3 +452,45 @@
     margin: 4px 0 0;
   }
 }
+
+.app-caption .app-media-note {
+  display: flex;
+  align-items: baseline;
+  gap: 0.8em;
+  flex-wrap: wrap;
+}
+.app-caption .app-media-note a {
+  pointer-events: auto;
+  color: #d7d1ff;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.app-detail-dialog {
+  width: min(880px, 94vw, 130vh);
+  max-height: 92dvh;
+  padding: 0;
+  color: #edeaf4;
+  background: #17171e;
+  border: 1px solid #484752;
+  border-radius: 12px;
+}
+.app-detail-dialog::backdrop { background: #08090de8; }
+.app-detail-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+}
+.app-detail-dialog h2 { font-size: 1rem; margin: 0; }
+.app-detail-dialog button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid #565461;
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.app-detail-dialog video { width: 100%; display: block; }

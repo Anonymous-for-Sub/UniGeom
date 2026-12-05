@@ -1,5 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from "./three-math.js";
-import { unpackMesh } from "./render.js?v=20261126j";
+import { unpackMesh } from "./render.js?v=20261205a";
 
 const palette = {
   "Satin laboratory epoxy": "#d6d5c9",
@@ -231,6 +231,28 @@ function cylinder(radius, height, segments = 30) {
     indices: new Uint16Array(indices),
   };
 }
+// Cross-section of a bored part. Separate faces give the machined rim a
+// different normal from the bore while keeping the measured grasp diameter.
+function turnedSection(profile, segments = 32) {
+  const positions = [], normals = [], indices = [];
+  for (let edge = 0; edge < profile.length; edge++) {
+    const [r0, z0] = profile[edge];
+    const [r1, z1] = profile[(edge + 1) % profile.length];
+    const length = Math.hypot(r1 - r0, z1 - z0);
+    const radial = (z1 - z0) / length, axial = (r0 - r1) / length;
+    const base = positions.length / 3;
+    for (let i = 0; i < segments; i++) {
+      const theta = i * 2 * Math.PI / segments;
+      const x = Math.cos(theta), y = Math.sin(theta);
+      positions.push(r0 * x, r0 * y, z0, r1 * x, r1 * y, z1);
+      normals.push(radial * x, radial * y, axial, radial * x, radial * y, axial);
+      const a = base + 2 * i, b = base + 2 * ((i + 1) % segments);
+      indices.push(a, b, b + 1, a, b + 1, a + 1);
+    }
+  }
+  return { positions: new Float32Array(positions), normals: new Float32Array(normals), indices: new Uint16Array(indices) };
+}
+
 const disc = (() => {
   const positions = [0, 0, 0],
     normals = [0, 0, 1],
@@ -271,6 +293,7 @@ export function buildScene(meshes, rig) {
       [0.075, 0.46, 0.49, "#f4a54c"],
     ]) {
       const item = makeItem(cylinder(radius, high - low, 24), color);
+      item.surface = low === 0 ? "Black rubber" : color === "#fff1ca" ? "Reflective sleeve" : "Safety bollard polymer";
       item.transform.makeTranslation(bollardX, y, (low + high) / 2);
       objects.push(item);
     }
@@ -288,13 +311,33 @@ export function buildScene(meshes, rig) {
   }));
   const robot = rig.geoms.map((g) => {
     const item = makeItem(geometry[g.mesh], palette[g.material]);
+    item.surface = g.material;
     objects.push(item);
     return { item, body: g.body, offset: matrix(g.p, g.q) };
   });
-  const part = makeItem(cylinder(0.0115, 0.055), "#ccd5df");
-  const band = makeItem(cylinder(0.012, 0.016), "#8af0d9");
-  const shadows = Array.from({ length: 24 }, () => makeItem(disc, "#000000"));
-  objects.push(...shadows, part, band);
+  const part = makeItem(turnedSection([
+    [0.0104, -0.0275], [0.0115, -0.0264], [0.0115, 0.0264],
+    [0.0104, 0.0275], [0.0062, 0.0275], [0.0055, 0.0268],
+    [0.0055, -0.0268], [0.0062, -0.0275],
+  ]), "#b08756");
+  part.surface = "Machined coupling";
+  const band = makeItem(turnedSection([
+    [0.0115, -0.008], [0.012, -0.0075], [0.012, 0.0075], [0.0115, 0.008],
+  ]), "#373e3b");
+  band.surface = "Identification band";
+  // Each Go2 lower leg has a separately modelled black foot pad. Keep its
+  // contact shading attached to that pad as the gait lifts it off the floor.
+  const footShadows = links.flatMap((link, i) => {
+    if (!link.name.endsWith("_calf")) return [];
+    const pad = rig.geoms.find(g => g.body === i && g.material === "black");
+    const shadow = makeItem(disc, "#1e2022");
+    shadow.surface = "Contact shadow";
+    return [{ link, center: vector(pad.p), shadow }];
+  });
+  const bodyShadow = makeItem(disc, "#151820");
+  bodyShadow.surface = "Contact shadow";
+  bodyShadow.opacity = 0.32;
+  objects.push(bodyShadow, ...footShadows.map(foot => foot.shadow), part, band);
   const left = vector(rig.pad.p),
     right = vector(rig.otherPad.p);
   const pos = new Vector3(),
@@ -361,13 +404,17 @@ export function buildScene(meshes, rig) {
       part.transform.compose(pos, qa, units).multiply(graspOffset);
     } else part.transform.copy(placed);
     band.transform.copy(part.transform);
-    shadows.forEach((item, j) => {
-      const f = j / (shadows.length - 1);
-      pos.set(x - 0.02, y + 0.02, 0.009 + f * 0.0008);
-      factor.set(0.51 - 0.19 * f, 0.25 - 0.095 * f, 1);
-      item.transform.compose(pos, qa.setFromAxisAngle(upAxis, yaw), factor);
-      item.opacity = (0.025 + 0.06 * f * f) * (8 / shadows.length);
-    });
+    for (const { link, center, shadow } of footShadows) {
+      pos.copy(center).applyMatrix4(link.world);
+      const lift = ramp(pos.z, 0.022, 0.09);
+      pos.z = 0.008;
+      factor.set(0.037 + 0.016 * lift, 0.026 + 0.015 * lift, 1);
+      shadow.transform.compose(pos, qa.setFromAxisAngle(upAxis, yaw), factor);
+      shadow.opacity = mix(0.36, 0.045, lift);
+    }
+    pos.set(x - 0.035, y + 0.045, 0.006);
+    factor.set(0.54, 0.27, 1);
+    bodyShadow.transform.compose(pos, qa.setFromAxisAngle(upAxis, yaw), factor);
   }
   pose(placement.contactTime);
   placed.copy(part.transform);

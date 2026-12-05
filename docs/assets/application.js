@@ -1,5 +1,5 @@
-import { buildScene } from "./application-scene/scene.js?v=20261202b";
-import { createRenderer } from "./application-scene/render.js?v=20261126j";
+import { buildScene } from "./application-scene/scene.js?v=20261205a";
+import { createRenderer } from "./application-scene/render.js?v=20261205a";
 
 const stages = [
   {
@@ -55,6 +55,26 @@ export function initApplication() {
     caption.prepend(root.querySelector(".app-location"));
     viewport.append(caption);
   }
+  const detailLink = caption.querySelector(".app-media-note a");
+  const detail = document.createElement("dialog");
+  detail.className = "app-detail-dialog";
+  detail.setAttribute("aria-labelledby", "placement-detail-title");
+  detail.innerHTML = `<header><h2 id="placement-detail-title">Placement close-up</h2><button type="button" autofocus>Close</button></header>
+    <video controls playsinline muted preload="none" aria-label="Rendered close-up of the gripper releasing the coupling onto the fixture"></video>`;
+  panel.append(detail);
+  const detailVideo = detail.querySelector("video");
+  detailLink.addEventListener("click", (event) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !detail.showModal) return;
+    event.preventDefault();
+    window.deck?.pause();
+    detail.showModal();
+    if (!detailVideo.src) detailVideo.src = detailLink.href;
+    detailVideo.currentTime = 0;
+    detailVideo.play().catch(() => {});
+  });
+  detail.querySelector("button").addEventListener("click", () => detail.close());
+  detail.addEventListener("keydown", (event) => event.stopPropagation());
+  detail.addEventListener("close", () => detailVideo.pause());
   const location = root.querySelector(".app-location span"),
     status = root.querySelector(".app-status");
   const statusText = status.querySelector("span"), retry = status.querySelector("button");
