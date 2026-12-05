@@ -43,19 +43,19 @@ const visibility = {
     "AAAAAAAAiRCIZmYAAAAAAAAAiACIZmYAAAAAAAAAiACIZmYAAAAAAAAAiACIZmYAAAAAAAAAiACJEXgAAAAAAAAAAAAAAAAAAAAAAA==",
 };
 
-export function shadeWorkshop(items) {
+export function shadeWorkshop(items, baked = visibility, strength = .013) {
   for (const { mesh } of items) {
     const positions = mesh.positions;
     let key = 2166136261;
     const bytes = new Uint8Array(positions.buffer, positions.byteOffset, positions.byteLength);
     for (const byte of bytes) key = Math.imul(key ^ byte, 16777619);
-    const encoded = visibility[key >>> 0];
+    const encoded = baked[key >>> 0];
     if (!encoded) continue;
     const pairs = atob(encoded);
     for (let i = 0; i < mesh.shade.length; i++) {
       const pair = pairs.charCodeAt(i >>> 1);
       const blocked = i % 2 === 0 ? pair >>> 4 : pair & 15;
-      mesh.shade[i] = Math.round(mesh.shade[i] * (1 - blocked * .013));
+      mesh.shade[i] = Math.round(mesh.shade[i] * (1 - blocked * strength));
     }
   }
 }

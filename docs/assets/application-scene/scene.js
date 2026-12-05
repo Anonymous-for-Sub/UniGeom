@@ -1,14 +1,16 @@
 import { Matrix4, Quaternion, Vector3 } from "./three-math.js";
-import { unpackMesh } from "./render.js?v=20261205b";
-import { shadeWorkshop } from "./workshop-occlusion.js";
+import { unpackMesh } from "./render.js?v=20261205c";
+import { fixtureVisibility } from "./fixture-visibility.js";
+import { createFloorShadow } from "./floor-shadows.js";
+import { shadeWorkshop } from "./workshop-occlusion.js?v=20261205c";
 import { finishFurniture } from "./furniture.js";
 import { makeCartons, retainRoomGeometry } from "./cartons.js";
 
 const palette = {
   "Satin laboratory epoxy": "#d6d5c9",
-  "Warehouse worn concrete": "#343947",
+  "Warehouse worn concrete": "#626364",
   "Muted blue grey laboratory plaster": "#d7dedb",
-  "Cool industrial plaster": "#3c414c",
+  "Cool industrial plaster": "#45484a",
   "Concrete joint": "#363c47",
   "Black rubber": "#282d36",
   "Brushed aluminium": "#8b99ac",
@@ -23,8 +25,8 @@ const palette = {
   "UniGeom theme 8080FF": "#8080ff",
   black: "#282c37",
   white: "#dee1e7",
-  gray: "#a6adbb",
-  metal: "#717c94",
+  gray: "#a2a3a2",
+  metal: "#828687",
   Paint_Matte_Black: "#373c4b",
   Paint_Metallic_White: "#e2e3e8",
 };
@@ -288,6 +290,7 @@ export function buildScene(meshes, rig) {
   finishFurniture(objects, makeItem);
   objects.push(...makeCartons(makeItem));
   shadeWorkshop(objects.slice(originalRoomCount));
+  shadeWorkshop(objects, fixtureVisibility, .026);
   // Rubber feet and reflective collars identify the blocked section of aisle.
   const bollards = [];
   const bollardX = -1.08;
@@ -342,10 +345,8 @@ export function buildScene(meshes, rig) {
     shadow.surface = "Contact shadow";
     return [{ link, center: vector(pad.p), shadow }];
   });
-  const bodyShadow = makeItem(disc, "#151820");
-  bodyShadow.surface = "Contact shadow";
-  bodyShadow.opacity = 0.32;
-  objects.push(bodyShadow, ...footShadows.map(foot => foot.shadow), part, band);
+  const floorShadow = createFloorShadow(makeItem);
+  objects.push(floorShadow.item, ...footShadows.map(foot => foot.shadow), part, band);
   const left = vector(rig.pad.p),
     right = vector(rig.otherPad.p);
   const pos = new Vector3(),
@@ -418,11 +419,9 @@ export function buildScene(meshes, rig) {
       pos.z = 0.008;
       factor.set(0.037 + 0.016 * lift, 0.026 + 0.015 * lift, 1);
       shadow.transform.compose(pos, qa.setFromAxisAngle(upAxis, yaw), factor);
-      shadow.opacity = mix(0.36, 0.045, lift);
+      shadow.opacity = mix(0.21, 0.02, lift);
     }
-    pos.set(x - 0.035, y + 0.045, 0.006);
-    factor.set(0.54, 0.27, 1);
-    bodyShadow.transform.compose(pos, qa.setFromAxisAngle(upAxis, yaw), factor);
+    floorShadow.update(t);
   }
   pose(placement.contactTime);
   placed.copy(part.transform);
@@ -433,44 +432,56 @@ export function buildScene(meshes, rig) {
     target = new Vector3(),
     couplingScreen = new Vector3(),
     up = new Vector3(0, 0, 1);
-  function frame(t, aspect, orbit) {
+  const cameraBack = new Vector3();
+  function frame(t, aspect, orbit = 0) {
     pose(t);
     const x = baseX(t);
-    const close = ramp(t, 25, 32);
     const wide = Math.max(1 - ramp(t, 1.2, 4.2), ramp(t, 37.8, 39));
-    const height = mix(1.9, 1.44, close);
-    // In portrait, establish the room around the robot. Wide screens can
-    // establish both rooms at once without losing the robot in empty space.
+    const filmed = 1 - wide;
+    const follow = ramp(t, 8.8, 13.6);
+    const factory = ramp(t, 20.5, 27.4);
     const bothRooms = ease((aspect - 1.1) / 0.65);
     const overviewWidth = mix(3.5, 8.4, bothRooms);
     const overviewX = mix(x * 0.76 - 0.08, -0.35, bothRooms);
-    const width = mix(Math.max(height * aspect, 1.47), overviewWidth, wide);
-    const halfHeight = width / aspect / 2;
-    const angle = mix(0.25, -0.24, close) + orbit;
-    target.set(
-      mix(x + mix(0.12, 0.24, close), overviewX, wide),
-      mix(aisleRoute(x).y * 0.72 + 0.09, 0.12, wide),
-      mix(mix(0.58, 0.49, close), 0.65, wide),
-    );
-    eye.set(
-      target.x + 4 * Math.sin(angle),
-      target.y - 4 * Math.cos(angle),
-      target.z + mix(1.53, 1.72, close) + 0.97 * ramp(t, 4, 9) * (1 - ramp(t, 18, 24)),
-    );
+    // Leave the lab tripod still while the robot walks into and across frame.
+    // The next camera move follows it past the door and settles on the fixture.
+    const shot = (lab, door, fixture) => mix(lab, mix(door, fixture, factory), follow);
+    const frameX = shot(-2.31, x + 0.13, x + mix(0.22, -0.10, bothRooms));
+    const frameY = mix(-0.18, aisleRoute(x).y + 0.15, follow);
+    const frameZ = shot(mix(0.45, 0.32, bothRooms), 0.47, 0.43);
+    target.set(mix(overviewX, frameX, filmed), mix(0.12, frameY, filmed), mix(0.65, frameZ, filmed));
+    const angle = mix(0.25, shot(-0.36, 0.46, 0.22), filmed) + orbit;
+    const distance = mix(4, shot(2.82, 2.84, 3.08), filmed);
+    const lift = mix(1.53, shot(0.69, 1.46, 1.12), filmed);
+    const nominalDistance = Math.hypot(distance, lift);
+    cameraBack.set(distance * Math.sin(angle), -distance * Math.cos(angle), lift).divideScalar(nominalDistance);
+    // The camera always views the open front of the 8.2 m set. Back up
+    // along its sightline if an orbit would put a set corner behind the lens.
+    const endX = cameraBack.x < 0 ? -4.12 : 4.12;
+    const nearestCorner = cameraBack.x * (endX - target.x) +
+      cameraBack.y * (-1.37 - target.y) + cameraBack.z * (1.73 - target.z);
+    const focusDistance = Math.max(nominalDistance, nearestCorner + 0.20);
+    eye.copy(target).addScaledVector(cameraBack, focusDistance);
     cameraWorld.lookAt(eye, target, up).setPosition(eye);
-    projection.makeOrthographic(
-      -width / 2,
-      width / 2,
-      halfHeight,
-      -halfHeight,
-      0.01,
-      20,
+    const filmedHeight = shot(1.35, 1.43, 1.18);
+    const minimumWidth = shot(1.89 + 0.23 * Math.abs(orbit), 1.70, 1.65);
+    const width = mix(overviewWidth, Math.max(minimumWidth, filmedHeight * aspect), filmed);
+    const near = 0.15, far = 18;
+    // Interpolate the camera-space homogeneous divisor. Keeping it equal to
+    // one at the subject lets perspective emerge continuously from the plan view.
+    const k = filmed / focusDistance, c = 1 - filmed;
+    const depthScale = (2 * c + k * (far + near)) / (far - near);
+    projection.set(
+      2 / width, 0, 0, 0,
+      0, 2 * aspect / width, 0, 0,
+      0, 0, -depthScale, -c - near * (depthScale + k),
+      0, 0, -k, c,
     );
     view.multiplyMatrices(projection, local.copy(cameraWorld).invert());
     couplingScreen.setFromMatrixPosition(part.transform).applyMatrix4(view);
     const couplingLabel = t < placement.contactTime ? "Carried coupling"
       : t < placement.openTime ? "Releasing coupling" : "Coupling on fixture";
-    return { view, objects, couplingScreen, couplingLabel, tracking: 1 - wide };
+    return { view, objects, couplingScreen, couplingLabel, tracking: filmed };
   }
   // Read-only snapshots allow CPU geometry checks without coupling the camera.
   function inspect(t) {
