@@ -1,5 +1,5 @@
 import { armSurfaceFinishes } from "./arm-finishes.js";
-import { go2SurfaceFinishes } from "./go2-finishes.js";
+import { go2SurfaceFinishes } from "./go2-finishes.js?v=20261206b";
 import { Matrix4 } from "./three-math.js";
 import { concreteGrain, epoxyGrain, kraftGrain } from "./scanned-materials.js?v=20261205b";
 

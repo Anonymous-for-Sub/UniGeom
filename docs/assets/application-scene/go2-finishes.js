@@ -1,4 +1,4 @@
-import { go2VertexShading } from "./go2-vertex-shading.js";
+import { go2VertexShading } from "./go2-vertex-shading.js?v=20261206b";
 
 // The mesh IDs follow the visual submeshes in UniLab's Go2 + AIRBOT Play rig.
 // Each row describes [grain, cycles/metre, roughness, metalness, clearcoat, environment].
@@ -59,5 +59,20 @@ export function go2SurfaceParts(g, baseMesh) {
   const finish = finishByMesh[g.mesh];
   if (!finish) return null;
   const [surface, color] = finish;
-  return [{ mesh: applyVertexShading(g.mesh, baseMesh), color, surface }];
+  const mesh = applyVertexShading(g.mesh, baseMesh);
+  if (g.mesh !== 18) return [{ mesh, color, surface }];
+
+  // The CAD combines the side lettering and nose markings in one mesh.
+  // Its local Z axis runs forward; the two sets of faces lie on opposite
+  // sides of this empty interval. Preserve the original lettering normals.
+  const letters = [], nose = [];
+  for (let i = 0; i < mesh.indices.length; i += 3) {
+    const [a, b, c] = mesh.indices.subarray(i, i + 3);
+    const group = mesh.positions[3 * a + 2] < .10 ? letters : nose;
+    group.push(a, b, c);
+  }
+  return [
+    { mesh: { ...baseMesh, indices: new Uint16Array(letters) }, color: "#dee1e7", surface: "white" },
+    { mesh: { ...mesh, indices: new Uint16Array(nose) }, color, surface },
+  ];
 }

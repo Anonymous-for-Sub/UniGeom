@@ -1,7 +1,7 @@
 import { armSurfaceParts } from "./arm-finishes.js";
-import { go2SurfaceParts } from "./go2-finishes.js";
+import { go2SurfaceParts } from "./go2-finishes.js?v=20261206b";
 import { Matrix4, Quaternion, Vector3 } from "./three-math.js";
-import { unpackMesh } from "./render.js?v=20261206a";
+import { unpackMesh } from "./render.js?v=20261206b";
 import { fixtureVisibility } from "./fixture-visibility.js";
 import { createFloorShadow } from "./floor-shadows.js";
 import { shadeWorkshop } from "./workshop-occlusion.js?v=20261205c";
