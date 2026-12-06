@@ -2696,3 +2696,50 @@ h3 {
 }
 .cohort-link:hover, .cohort-link:focus-visible { text-decoration-color: currentColor; }
 .cohort-link[hidden] { display: none; }
+
+/* The mark tracks the height of the two subtitle lines at each breakpoint. */
+.hero h2.hero-title-lockup {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 1.8vw, 26px);
+}
+
+.hero-title-text {
+  flex: 0 0 auto;
+}
+
+.hero-title-text > span {
+  display: block;
+  white-space: nowrap;
+}
+
+.hero-title-mark {
+  display: block;
+  flex: none;
+  width: auto;
+  height: 2.22em;
+  opacity: .92;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-title-mark {
+    animation: hero-mark-breathe 5.6s ease-in-out infinite;
+  }
+}
+
+@keyframes hero-mark-breathe {
+  0%, 100% {
+    opacity: .79;
+    transform: scale(.98);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.025);
+  }
+}
+
+@media (max-width: 380px) {
+  .hero h2.hero-title-lockup {
+    font-size: clamp(21px, 6.4vw, 25px);
+  }
+}
