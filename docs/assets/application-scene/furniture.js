@@ -5,6 +5,39 @@ const steel = "Powder-coated steel";
 const metal = "Brushed aluminium";
 const timber = "Birch worktop edge";
 
+// Split the exported finish groups after baked lighting has been applied.
+export function assignWorkshopFinishes(objects, makeItem) {
+  const assignments = [
+    [enamel, "Workbench laminate", "#d1c9b7", [-3.887, -1.933, .709, 1.332, .647, .693]],
+    [enamel, "Door laminate", "#c6bbab", [-1.503, -.047, .730, .780, .023, .617]],
+    [metal, "Door frame", "#53616a", [-1.505, -.045, .726, .784, .022, 1.612]],
+    [metal, "Brushed threshold", "#a0a7a8", [-.052, .052, -1.116, .736, -.001, .007]],
+    ...[.131, .631, 1.131].map(z =>
+      [metal, "Galvanized shelf deck", "#74818a", [.878, 3.802, .853, 1.366, z-.001, z+.019]]),
+    [metal, "Brushed fixture worktop", "#a2adae", [2.418, 3.062, -.816, -.283, .471, .509]],
+    ["Black rubber", "Nitrile fixture pad", "#343736", [2.543, 2.957, -.676, -.424, .544, .550]],
+  ];
+  const parts = new Map();
+  for (const [parent, surface, color, bounds] of assignments) {
+    const source = objects.find(item => item.surface === parent).mesh;
+    if (!parts.has(surface)) parts.set(surface, { color, source, indices: [] });
+    const { indices } = parts.get(surface);
+    partition(source, (v, p) => inside(v, p, ...bounds), verts => indices.push(...verts));
+  }
+  for (const [surface, { color, source, indices }] of parts) {
+    if (!indices.length) continue;
+    const vertices = [...new Set(indices)];
+    const remap = new Map(vertices.map((old, i) => [old, i]));
+    const mesh = {
+      positions: Float32Array.from(vertices.flatMap(i => [...source.positions.subarray(3*i, 3*i+3)])),
+      normals: Float32Array.from(vertices.flatMap(i => [...source.normals.subarray(3*i, 3*i+3)])),
+      indices: Uint16Array.from(indices, i => remap.get(i)),
+      shade: source.shade && Uint8Array.from(vertices, i => source.shade[i]),
+    };
+    objects.push({ ...makeItem(mesh, color), surface });
+  }
+}
+
 // Separate by the physical part's measured bounds. Keep original vertex
 // normals and baked occlusion on any surfaces that only change finish.
 function partition(mesh, classify, onSelected) {
@@ -102,7 +135,7 @@ export function finishFurniture(objects, makeItem) {
 
   const frame = batch(steel,"#687679");
   const shadow = batch(steel,"#4c5758");
-  const drawer = batch(enamel,"#c5cbc5");
+  const drawer = batch(enamel,"#c9ccc4");
   const well = batch(steel,"#565e60");
   const lip = batch(metal,"#acb6b6");
   block(shadow,-3.643,-3.197,.816,1.285,.002,.129,.008);
@@ -155,6 +188,32 @@ export function finishFurniture(objects, makeItem) {
         face(rivet,circle);
       }
     }
+  }
+
+  // Rubber cable grommet on the back of the worktop, behind the monitor.
+  const grommet = batch("Black rubber", "#3e4140");
+  const cableOpening = batch("Black rubber", "#222527");
+  const ring = (radius, z) => Array.from({ length: 20 }, (_, i) => {
+    const a = i * Math.PI / 10;
+    return [-2.99 + radius * Math.cos(a), 1.247 + radius * Math.sin(a), z];
+  });
+  strip(grommet, ring(.028,.6924), ring(.026,.696));
+  strip(grommet, ring(.026,.696), ring(.018,.696));
+  strip(grommet, ring(.018,.696), ring(.017,.6934));
+  face(cableOpening, ring(.017,.6934));
+
+  // A powder-coated kick strip protects the foot of the door. The groove
+  // outlines its top edge on both faces and stops at the aluminium jambs.
+  const kick = batch("Door frame", "#6e7475");
+  block(kick,-1.434,-.116,.728,.732,.027,.109,.001);
+  block(kick,-1.434,-.116,.778,.782,.027,.109,.001);
+
+  // Dark driver slots pick out the six existing fixture screws.
+  // Keep these marks outside the three receiving areas.
+  const driverSlot = batch(steel, "#434a4c");
+  for (const x of [2.60, 2.75, 2.90]) {
+    for (const y of [-.690, -.410])
+      block(driverSlot,x-.003,x+.003,y-.00058,y+.00058,.5499,.55045,.00025);
   }
 
   for (const { surface, color, positions, normals, indices, shade } of batches.values()) {

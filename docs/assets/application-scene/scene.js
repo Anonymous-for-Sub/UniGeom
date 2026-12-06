@@ -1,12 +1,12 @@
 import { armSurfaceParts } from "./arm-finishes.js";
 import { go2SurfaceParts } from "./go2-finishes.js?v=20261206b";
 import { Matrix4, Quaternion, Vector3 } from "./three-math.js";
-import { unpackMesh } from "./render.js?v=20261206b";
+import { unpackMesh } from "./render.js?v=20261206c";
 import { fixtureVisibility } from "./fixture-visibility.js";
 import { createFloorShadow } from "./floor-shadows.js";
 import { shadeWorkshop } from "./workshop-occlusion.js?v=20261205c";
-import { finishFurniture } from "./furniture.js";
-import { makeCartons, retainRoomGeometry } from "./cartons.js";
+import { assignWorkshopFinishes, finishFurniture } from "./furniture.js?v=20261206c";
+import { makeCartons, retainRoomGeometry } from "./cartons.js?v=20261206c";
 
 const palette = {
   "Satin laboratory epoxy": "#d6d5c9",
@@ -18,13 +18,13 @@ const palette = {
   "Brushed aluminium": "#8b99ac",
   "Powder-coated steel": "#4b5465",
   "Powder-coated white cabinet": "#eee8dc",
-  "Dark non-emissive monitor glass": "#527b94",
+  "Dark non-emissive monitor glass": "#354652",
   "Industrial purple polymer": "#68639c",
   "Kraft corrugated cardboard": "#927b64",
   "Pallet wood": "#8b715e",
   "Translucent packing tape": "#c7af96",
   "Unprinted shipping paper": "#d4cabb",
-  "UniGeom theme 8080FF": "#8080ff",
+  "UniGeom theme 8080FF": "#8280ce",
   black: "#282c37",
   white: "#dee1e7",
   gray: "#a2a3a2",
@@ -139,112 +139,12 @@ function gait(distance, weight, diagonal, side, zBase) {
   const hip = Math.atan2(-footX, -zLocal) - knee / 2;
   return [roll, mix(0.8, hip, weight), mix(-1.5, knee, weight)];
 }
-function cylinder(radius, height, segments = 30) {
-  const positions = [],
-    normals = [],
-    indices = [];
-  for (let i = 0; i < segments; i++) {
-    const a = (i * Math.PI * 2) / segments,
-      b = ((i + 1) * Math.PI * 2) / segments;
-    const ca = Math.cos(a),
-      sa = Math.sin(a),
-      cb = Math.cos(b),
-      sb = Math.sin(b),
-      j = positions.length / 3;
-    const lo = -height / 2,
-      hi = height / 2;
-    positions.push(
-      radius * ca,
-      radius * sa,
-      lo,
-      radius * cb,
-      radius * sb,
-      lo,
-      radius * cb,
-      radius * sb,
-      hi,
-      radius * ca,
-      radius * sa,
-      hi,
-      0,
-      0,
-      hi,
-      radius * ca,
-      radius * sa,
-      hi,
-      radius * cb,
-      radius * sb,
-      hi,
-      0,
-      0,
-      lo,
-      radius * cb,
-      radius * sb,
-      lo,
-      radius * ca,
-      radius * sa,
-      lo,
-    );
-    normals.push(
-      ca,
-      sa,
-      0,
-      cb,
-      sb,
-      0,
-      cb,
-      sb,
-      0,
-      ca,
-      sa,
-      0,
-      0,
-      0,
-      1,
-      0,
-      0,
-      1,
-      0,
-      0,
-      1,
-      0,
-      0,
-      -1,
-      0,
-      0,
-      -1,
-      0,
-      0,
-      -1,
-    );
-    indices.push(
-      j,
-      j + 1,
-      j + 2,
-      j,
-      j + 2,
-      j + 3,
-      j + 4,
-      j + 5,
-      j + 6,
-      j + 7,
-      j + 8,
-      j + 9,
-    );
-  }
-  return {
-    positions: new Float32Array(positions),
-    normals: new Float32Array(normals),
-    indices: new Uint16Array(indices),
-  };
-}
-// Cross-section of a bored part. Separate faces give the machined rim a
-// different normal from the bore while keeping the measured grasp diameter.
 function turnedSection(profile, segments = 32) {
   const positions = [], normals = [], indices = [];
   for (let edge = 0; edge < profile.length; edge++) {
     const [r0, z0] = profile[edge];
     const [r1, z1] = profile[(edge + 1) % profile.length];
+    if (r0 === 0 && r1 === 0) continue;
     const length = Math.hypot(r1 - r0, z1 - z0);
     const radial = (z1 - z0) / length, axial = (r0 - r1) / length;
     const base = positions.length / 3;
@@ -293,21 +193,21 @@ export function buildScene(meshes, rig) {
   objects.push(...makeCartons(makeItem));
   shadeWorkshop(objects.slice(originalRoomCount));
   shadeWorkshop(objects, fixtureVisibility, .026);
-  // Rubber feet and reflective collars identify the blocked section of aisle.
+  assignWorkshopFinishes(objects, makeItem);
+  // A bevel on the molded post and thin sleeves replace the stacked,
+  // square-edged cylinders. The footprint and route use the same dimensions.
   const bollards = [];
   const bollardX = -1.08;
   for (const y of [-0.54, -0.99]) {
-    for (const [radius, low, high, color] of [
-      [0.132, 0, 0.045, "#363b44"],
-      [0.075, 0.045, 0.31, "#f4a54c"],
-      [0.075, 0.31, 0.365, "#fff1ca"],
-      [0.075, 0.365, 0.405, "#f4a54c"],
-      [0.075, 0.405, 0.46, "#fff1ca"],
-      [0.075, 0.46, 0.49, "#f4a54c"],
+    for (const [profile, color, surface] of [
+      [[[0, 0], [.117, 0], [.131, .006], [.132, .026], [.122, .042], [.104, .045], [0, .045]], "#303336", "Black rubber"],
+      [[[0, .044], [.074, .044], [.075, .057], [.075, .477], [.073, .485], [.067, .49], [0, .49]], "#dc9643", "Safety bollard polymer"],
+      [[[.0744, .310], [.0757, .3108], [.0757, .3642], [.0744, .365]], "#e9dfbe", "Reflective sleeve"],
+      [[[.0744, .405], [.0757, .4058], [.0757, .4592], [.0744, .460]], "#e9dfbe", "Reflective sleeve"],
     ]) {
-      const item = makeItem(cylinder(radius, high - low, 24), color);
-      item.surface = low === 0 ? "Black rubber" : color === "#fff1ca" ? "Reflective sleeve" : "Safety bollard polymer";
-      item.transform.makeTranslation(bollardX, y, (low + high) / 2);
+      const item = makeItem(turnedSection(profile), color);
+      item.surface = surface;
+      item.transform.makeTranslation(bollardX, y, 0);
       objects.push(item);
     }
     bollards.push({ x: bollardX, y, radius: 0.132, height: 0.49 });

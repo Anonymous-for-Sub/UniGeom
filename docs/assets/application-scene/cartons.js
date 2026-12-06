@@ -18,8 +18,8 @@ const cartons = [
 const kraft = "Kraft corrugated cardboard";
 const tape = "Translucent packing tape";
 const labelPaper = "Unprinted shipping paper";
-const stockColors = ["#b68a5c", "#a8794f", "#be9a73", "#c7ab81"];
-const tapeColors = ["#bc996a", "#ad8251", "#c8b48b", "#cbb38b"];
+const stockColors = ["#b29571", "#a98460", "#bb9c77", "#c3ae8d"];
+const tapeColors = ["#bc9f78", "#ab8b61", "#bba482", "#c1ac89"];
 
 // The original export grouped geometry by material. Its 'wood' group contains
 // the twelve carton seams. Floor joints share the label-paper group, and the
@@ -108,7 +108,7 @@ export function makeCartons(makeItem) {
       for (let j = 1; j < hs.length; j++) {
         const lo = hs[j - 1],
           hi = hs[j];
-        const occlusion = (h) => 0.79 + 0.21 * Math.min(h / 0.1, 1);
+        const occlusion = (h) => 0.79 + 0.21 * Math.min(h / 0.072, 1);
         quad(kraft, color, point(a, -1, lo), point(b, -1, lo), point(b, -1, hi), point(a, -1, hi), [
           occlusion(lo),
           occlusion(lo),

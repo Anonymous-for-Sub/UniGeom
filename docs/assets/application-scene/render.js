@@ -44,7 +44,16 @@ const finishes = {
   jointMetal: ["metal", 4, .56, .48],
   kraft:    ["kraft", 4, .92, 0],
   paper:    ["paper", 2, .94, 0],
-  tape:     ["", 1, .27, 0],
+  tape:     ["adhesive", 3, .34, 0, .13, .73],
+  reflectiveSleeve: ["reflective", 6, .50, 0, .08, .82],
+  bollard:  ["polymer", 7, .40, 0, .16, .71],
+  satinGlass: ["glass", 4, .27, 0, .26, .54],
+  anodized: ["metal", 8, .43, .48, .06, .71],
+  laminate: ["laminate", 3, .68, 0, .045, .62],
+  galvanized: ["galvanized", 2.4, .57, .49, 0, .68],
+  worktop:  ["metal", 4, .42, .68, 0, .75],
+  frame:    ["enamel", 5, .48, .24, .10, .76],
+  fixturePad: ["rubber", 12, .88, 0, 0, .39],
   wood:     ["wood", 1.2, .78, 0],
   plaster:  ["plaster", 1.1, .96, 0],
 };
@@ -55,10 +64,17 @@ const finishNames = {
   "Powder-coated white cabinet": "cabinet",
   "Powder-coated steel": "rack",
   "Brushed aluminium": "metal",
-  "Dark non-emissive monitor glass": "glass",
+  "Dark non-emissive monitor glass": "satinGlass",
   "Black rubber": "rubber",
   "Industrial purple polymer": "polymer",
-  "UniGeom theme 8080FF": "shell",
+  "UniGeom theme 8080FF": "anodized",
+  "Door laminate": "laminate",
+  "Workbench laminate": "laminate",
+  "Door frame": "frame",
+  "Brushed threshold": "worktop",
+  "Brushed fixture worktop": "worktop",
+  "Galvanized shelf deck": "galvanized",
+  "Nitrile fixture pad": "fixturePad",
   "Unprinted shipping paper": "paper",
   "Kraft corrugated cardboard": "kraft",
   "Translucent packing tape": "tape",
@@ -69,8 +85,12 @@ const finishNames = {
   black: "rubber", white: "shell", gray: "cast", metal: "jointMetal",
   Paint_Matte_Black: "polymer", Paint_Metallic_White: "shell",
   "Machined coupling": "coupling", "Identification band": "rubber",
-  "Safety bollard polymer": "polymer", "Reflective sleeve": "tape",
+  "Safety bollard polymer": "bollard", "Reflective sleeve": "reflectiveSleeve",
 };
+// Broad room surfaces keep their vertex lighting. Smooth hardware, glass and
+// sleeves need per-pixel reflections to avoid highlights pinned to vertices.
+const pixelLitFinishes = new Set(["satinGlass", "anodized", "worktop", "frame",
+  "galvanized", "reflectiveSleeve", "bollard", "tape"]);
 const SIZE = 128;
 const surfaceCache = new Map();
 function surfaceTexture(name) {
@@ -116,7 +136,7 @@ function surfaceTexture(name) {
     }
     levels.push(small);
   }
-  const result = { data, levels, side, scale: scale * SIZE / side, roughness, metalness, clearcoat, reflection, robot: Object.hasOwn(robotFinishes, name), active: !!kind };
+  const result = { data, levels, side, scale: scale * SIZE / side, roughness, metalness, clearcoat, reflection, pixelLighting: Object.hasOwn(robotFinishes, name) || pixelLitFinishes.has(finish), active: !!kind };
   surfaceCache.set(finish, result);
   return result;
 }
@@ -165,6 +185,11 @@ function fillGrain(data, kind, finish) {
           0.025 * mid +
           (finish === "jointMetal" ? .018 : .048) * noise(x >> 3, y, grids[2]) +
           0.017 * Math.sin((y * Math.PI * 54) / SIZE + broad * 0.7);
+      if (kind === "adhesive") v += .032 * broad + .024 * fine + .022 * grit;
+      if (kind === "reflective") v += .016 * mid + .06 * grit;
+      if (kind === "laminate") v += .021 * broad + .028 * mid + .029 * fine;
+      if (kind === "glass") v += .015 * broad + .01 * mid;
+      if (kind === "galvanized") v += .045 * broad + .044 * mid + .035 * fine;
       if (kind === "rubber") v += .042 * fine + .045 * grit;
       if (kind === "polymer") v += .011 * mid + .017 * fine;
       if (kind === "paper")
@@ -190,7 +215,7 @@ function opticalCenter(view) {
   return [-m[8], -m[9], -m[10], -m[11]];
 }
 
-// Interpolate normals on the moving hardware before evaluating reflections.
+// Interpolate normals on polished hardware before evaluating reflections.
 // The same lighting function also serves the less expensive room vertex pass.
 const roomLighting = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -256,7 +281,7 @@ attribute vec3 p, n;
 attribute float occlusion;
 uniform mat4 camera, model;
 ${roomLighting}
-uniform bool robotSurface;
+uniform bool pixelLighting;
 varying LIGHT_PRECISION vec3 interpolatedNormal;
 varying LIGHT_PRECISION vec3 lit;
 varying LIGHT_PRECISION vec2 surfaceUV;
@@ -272,7 +297,7 @@ void main() {
   gl_Position = camera * vec4(world, 1.0);
   if (dot(color, color) == 0.0) { lit = vec3(0.0); return; }
 
-  if (robotSurface) {
+  if (pixelLighting) {
     interpolatedNormal = normal;
     lit = vec3(occlusion);
   } else {
@@ -285,7 +310,7 @@ precision highp float;
 precision mediump float;
 #endif
 ${roomLighting}
-uniform bool robotSurface;
+uniform bool pixelLighting;
 varying LIGHT_PRECISION vec3 interpolatedNormal;
 varying LIGHT_PRECISION vec3 lit; varying LIGHT_PRECISION vec2 surfaceUV;
 uniform float opacity, surfaceScale;
@@ -303,7 +328,7 @@ void main() {
     factor -= .99 * texture2D(shadowMap, uv).r;
   }
   vec3 reflected = lit;
-  if (robotSurface)
+  if (pixelLighting)
     reflected *= roomLighting(normalize(interpolatedNormal), groundPoint);
   gl_FragColor = vec4(reflected * textureShade * factor, opacity * falloff * falloff);
 }`;
@@ -338,7 +363,7 @@ function glRenderer(gl) {
   gl.uniform1i(gl.getUniformLocation(program, "shadowMap"), 1);
   const finish = gl.getUniformLocation(program, "finish");
   const coating = gl.getUniformLocation(program, "coating");
-  const robotSurface = gl.getUniformLocation(program, "robotSurface");
+  const pixelLighting = gl.getUniformLocation(program, "pixelLighting");
   const surfaceScale = gl.getUniformLocation(program, "surfaceScale");
   gl.uniform1i(gl.getUniformLocation(program, "grain"), 0);
   const textures = new Map(), shadowMaps = new Map();
@@ -395,7 +420,7 @@ function glRenderer(gl) {
     gl.uniform1f(surfaceScale, t.scale);
     gl.uniform2f(finish, t.roughness, t.metalness);
     gl.uniform2f(coating, t.clearcoat, t.reflection);
-    gl.uniform1i(robotSurface, t.robot);
+    gl.uniform1i(pixelLighting, t.pixelLighting);
   }
   gl.enable(gl.BLEND);
   gl.blendFuncSeparate(
