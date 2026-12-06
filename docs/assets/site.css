@@ -2723,16 +2723,16 @@ h3 {
 
 @media (prefers-reduced-motion: no-preference) {
   .hero-title-mark {
-    animation: hero-mark-breathe 5.6s ease-in-out infinite;
+    animation: hero-mark-breathe 6.4s ease-in-out -1.2s infinite;
   }
 }
 
 @keyframes hero-mark-breathe {
-  0%, 100% {
-    opacity: .79;
-    transform: scale(.98);
+  0%, 8%, 92%, 100% {
+    opacity: .035;
+    transform: scale(.94);
   }
-  50% {
+  41%, 57% {
     opacity: 1;
     transform: scale(1.025);
   }
