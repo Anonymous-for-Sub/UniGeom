@@ -270,8 +270,23 @@ sup {
   font-weight: 650;
   margin-bottom: 24px;
 }
-.hero-period {
-  color: var(--accent);
+.hero-name {
+  height: 1em;
+}
+
+.hero-name > img {
+  display: block;
+  position: relative;
+  top: -.385em;
+  width: 3.96em;
+  max-width: 100%;
+  height: auto;
+}
+
+@media (max-width: 800px) {
+  .hero-name > img {
+    top: -.30em;
+  }
 }
 .hero h2 {
   font-size: clamp(27px, 2.6vw, 39px);
